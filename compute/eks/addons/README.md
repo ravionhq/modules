@@ -844,6 +844,7 @@ failed during initialization have no provider resources to migrate.
 | mimir_chart_version / mimir_helm_values | grafana/mimir-distributed chart version and value overrides: caches, other per-component resources. | `string` / `list(string)` | `"6.2.0"` / `[]` | no |
 | mimir_ingester_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each ingester; also sets `GOMEMLIMIT` (90%) and the early compaction threshold. Applied with `addon_resilience_enabled`. | `object` | 1 / 6Gi, limit 6Gi | no |
 | mimir_ingester_replicas | Number of ingesters, at least 3. | `number` | `3` | no |
+| mimir_helm_timeout_seconds | Seconds an apply waits for the Mimir release. Ingesters restart one at a time, each replaying its WAL; allow about 300 seconds per ingester when raising `mimir_ingester_replicas`. 300-3600. | `number` | `1200` | no |
 | mimir_ingester_max_series | In-memory series one ingester holds before refusing new ones. `0` is no limit. | `number` | `0` | no |
 | mimir_store_gateway_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each store-gateway; also sets `GOMEMLIMIT` (90% of the limit). Applied with `addon_resilience_enabled`. | `object` | 500m / 2Gi, limit 3Gi | no |
 | prometheus_replicas | Prometheus replicas when Thanos is on, each receiving every sample (see Highly available Prometheus); 1 without Thanos. 1–3. | `number` | `2` | no |
