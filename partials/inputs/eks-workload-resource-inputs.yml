@@ -35,7 +35,7 @@
 - id: cpu_limit
   label: CPU limit
   type: string
-  description: Optional CPU ceiling, in the same units. Leave blank to let a pod burst into spare node CPU.
+  description: Optional CPU ceiling, in the same units and at least the CPU request. Leave blank to let a pod burst into spare node CPU.
   placeholder: Unlimited
   collapsible: true
   required: false
@@ -55,7 +55,7 @@
 - id: memory_limit
   label: Memory limit
   type: string
-  description: Memory ceiling, in the same units. Exceeding it terminates the container with OOMKilled, so set it above the worst legitimate spike.
+  description: Memory ceiling, in the same units and at least the memory request. Exceeding it terminates the container with OOMKilled, so set it above the worst legitimate spike.
   placeholder: 512Mi
   required: true
   default: 512Mi

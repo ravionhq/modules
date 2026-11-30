@@ -1,3 +1,4 @@
+{{- include "rvn-eks-cron.validateResources" .Values.resources -}}
 {{/*
 Scheduled job. The pod spec mirrors rvn-eks-worker (same image/env/resources/
 secrets values) wrapped in a CronJob's jobTemplate, so a worker can be turned

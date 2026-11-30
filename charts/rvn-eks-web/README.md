@@ -7,7 +7,7 @@ optionally a HorizontalPodAutoscaler, optionally a PodDisruptionBudget, optional
 supplied target group ARN, and optionally an ExternalSecret. **It never renders
 an Ingress** — see [the charts README](../README.md#load-balancing-rvn-eks-web).
 
-Chart version `0.4.0`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
+Chart version `0.8.1`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
 
 ## Usage
 
@@ -124,7 +124,7 @@ shape. Liveness and readiness are on by default; startup is off.
 | `podDisruptionBudget.enabled` | bool | `true` | Render a `policy/v1` PodDisruptionBudget (with `unhealthyPodEvictionPolicy: AlwaysAllow`) limiting voluntary disruptions such as node drains. Skipped when the replica floor (`autoscaling.minReplicas`, or `replicaCount`) is not greater than `minAvailable`, because such a budget allows no evictions and blocks every drain. |
 | `podDisruptionBudget.minAvailable` | int | `1` | Pods that must stay available during a voluntary disruption. |
 | `resources.requests` | map | `{cpu: 100m, memory: 256Mi}` | |
-| `resources.limits` | map | `{memory: 512Mi}` | No CPU limit by default, to avoid throttling. |
+| `resources.limits` | map | `{memory: 512Mi}` | No CPU limit by default, to avoid throttling. Each request must be at most the limit for the same resource; the chart refuses to render otherwise. |
 | `nodeSelector` | map | `{}` | |
 | `tolerations` | list | `[]` | |
 | `affinity` | map | `{}` | |

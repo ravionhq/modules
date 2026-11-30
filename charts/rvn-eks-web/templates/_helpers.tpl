@@ -197,3 +197,67 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "rvn-eks-web.spotReplicasAtMinimum" (dict "minimum" $root.Values.spotBurst.minReplicas "replicas" 0) -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+A Kubernetes resource quantity as a number of base units (cores, bytes), for
+comparing two quantities. Reads what Kubernetes accepts: a decimal number with
+an optional SI suffix (n u m k M G T P E), binary suffix (Ki Mi Gi Ti Pi Ei)
+or decimal exponent (e3, E-2). Prints nothing for anything else, so a value
+this cannot read is left for Kubernetes to validate rather than rejected here.
+
+The digits are scaled with sprig's decimal arithmetic, so one quantity written
+two ways (1Gi and 1024Mi, 0.5 and 500m) compares equal.
+*/}}
+{{- define "rvn-eks-web.quantity" -}}
+{{- $raw := toString . | trim -}}
+{{- if regexMatch `^\+?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+|[KMGTPE]i|[numkMGTPE])?$` $raw -}}
+  {{- $number := regexReplaceAll `^\+?([0-9.]+).*$` $raw "${1}" -}}
+  {{- $suffix := regexReplaceAll `^\+?[0-9.]+` $raw "" -}}
+  {{- $parts := splitList "." $number -}}
+  {{- $fraction := "" -}}
+  {{- if gt (len $parts) 1 -}}
+    {{- $fraction = index $parts 1 -}}
+  {{- end -}}
+  {{- $value := float64 (printf "%s%s" (index $parts 0) $fraction) -}}
+  {{- $exponent := sub 0 (len $fraction) -}}
+  {{- $binary := 0 -}}
+  {{- if regexMatch `^[eE][+-]?[0-9]+$` $suffix -}}
+    {{- $exponent = add $exponent (atoi (trimPrefix "+" (substr 1 (len $suffix) $suffix))) -}}
+  {{- else if hasSuffix "i" $suffix -}}
+    {{- $binary = get (dict "Ki" 1 "Mi" 2 "Gi" 3 "Ti" 4 "Pi" 5 "Ei" 6) $suffix -}}
+  {{- else -}}
+    {{- $exponent = add $exponent (get (dict "" 0 "n" -9 "u" -6 "m" -3 "k" 3 "M" 6 "G" 9 "T" 12 "P" 15 "E" 18) $suffix) -}}
+  {{- end -}}
+  {{- range until (int $binary) -}}
+    {{- $value = mulf $value 1024 -}}
+  {{- end -}}
+  {{- $scale := 1.0 -}}
+  {{- range until (ternary (int $exponent) (sub 0 $exponent | int) (ge (int $exponent) 0)) -}}
+    {{- $scale = mulf $scale 10 -}}
+  {{- end -}}
+  {{- ternary (mulf $value $scale) (divf $value $scale) (ge (int $exponent) 0) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Fails the render when a container's request for a resource is larger than its
+limit. The Kubernetes API rejects such a pod spec at apply time, after the
+release has started upgrading; failing here reports it before anything is
+sent to the cluster. Only resources set in both requests and limits are
+compared. Usage: include "rvn-eks-web.validateResources" .Values.resources
+*/}}
+{{- define "rvn-eks-web.validateResources" -}}
+{{- $resources := . | default dict -}}
+{{- $requests := $resources.requests | default dict -}}
+{{- $limits := $resources.limits | default dict -}}
+{{- range $name, $request := $requests -}}
+  {{- if hasKey $limits $name -}}
+    {{- $limit := index $limits $name -}}
+    {{- $requestValue := include "rvn-eks-web.quantity" $request -}}
+    {{- $limitValue := include "rvn-eks-web.quantity" $limit -}}
+    {{- if and $requestValue $limitValue (gt (float64 $requestValue) (float64 $limitValue)) -}}
+      {{- fail (printf "resources.requests.%s (%v) is larger than resources.limits.%s (%v); Kubernetes requires a request to be at most its limit" $name $request $name $limit) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}

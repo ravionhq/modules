@@ -12,7 +12,7 @@ The image / env / resources / secrets surface is identical to
 [`rvn-eks-web`](../rvn-eks-web), so an app can move between the two shapes
 without rewriting those values.
 
-Chart version `0.7.0`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
+Chart version `0.9.1`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
 
 ## Usage
 
@@ -81,7 +81,7 @@ env:
 | `revisionHistoryLimit` | int | `10` | |
 | `terminationGracePeriodSeconds` | int | `30` | Time to drain in-flight work before SIGKILL. |
 | `resources.requests` | map | `{cpu: 100m, memory: 256Mi}` | |
-| `resources.limits` | map | `{memory: 512Mi}` | |
+| `resources.limits` | map | `{memory: 512Mi}` | Each request must be at most the limit for the same resource; the chart refuses to render otherwise. |
 | `nodeSelector` | map | `{}` | |
 | `tolerations` | list | `[]` | |
 | `affinity` | map | `{}` | |

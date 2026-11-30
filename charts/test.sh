@@ -605,6 +605,7 @@ test_rvn_eks_web() {
     "" "$(q "${zone_off}" "${tsc}")"
 
   test_secrets_contract "${chart}" "${full}" "${default}" Deployment
+  test_resource_requests_within_limits "${chart}" "${ctr}"
 
   # --- single-provider secrets: no reference to the unused store ------------
   local ssm_only
@@ -847,6 +848,7 @@ test_rvn_eks_worker() {
     "0" "$(count "${pdb_single}" PodDisruptionBudget)"
 
   test_secrets_contract "${chart}" "${full}" "${default}" Deployment
+  test_resource_requests_within_limits "${chart}" "${ctr}"
   test_spot_burst_chart rvn-eks-worker
 }
 
@@ -912,6 +914,59 @@ test_rvn_eks_cron() {
     "0" "$(count "${full}" TargetGroupBinding)"
 
   test_secrets_contract "${chart}" "${full}" "${default}" CronJob
+  test_resource_requests_within_limits "${chart}" "${ctr}"
+}
+
+################################################################################
+# Container requests must not exceed limits, asserted for every workload chart.
+################################################################################
+
+# Asserts that Helm rejects values and that the error contains a message.
+# Usage: expect_template_error <chart> <desc> <message> [helm args...]
+expect_template_error() {
+  local chart="$1" desc="$2" message="$3"
+  shift 3
+  if helm template test-release "$(chart_path "${chart}")" "$@" >/dev/null 2>"${WORK_DIR}/expected-error.out"; then
+    fail "${desc}" "render error containing: ${message}" "render succeeded"
+  elif grep -qF -- "${message}" "${WORK_DIR}/expected-error.out"; then
+    pass "${desc}"
+  else
+    fail "${desc}" "render error containing: ${message}" "$(cat "${WORK_DIR}/expected-error.out")"
+  fi
+}
+
+# Usage: test_resource_requests_within_limits <chart> <container query>
+test_resource_requests_within_limits() {
+  local chart="$1" ctr="$2"
+  local values="${CHARTS_DIR}/${chart}/ci/resources-at-limit-values.yaml"
+  local at_limit
+  at_limit="$(render "${chart}" resources-at-limit --values "${values}")"
+  assert_eq "${chart}: requests equal to their limits in other units render unchanged" \
+    "0.5 500m 1.5Gi 1536Mi" \
+    "$(q "${at_limit}" "${ctr} | .resources | [.requests.cpu, .limits.cpu, .requests.memory, .limits.memory] | join(\" \")")"
+  local no_cpu_limit
+  no_cpu_limit="$(render "${chart}" no-cpu-limit --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set-string resources.requests.cpu=4)"
+  assert_eq "${chart}: a CPU request is not compared when no CPU limit is set" \
+    "4 " "$(q "${no_cpu_limit}" "${ctr} | .resources | [.requests.cpu, .limits.cpu] | join(\" \")")"
+
+  expect_template_error "${chart}" "${chart}: a memory request above its limit fails the render" \
+    "resources.requests.memory (2Gi) is larger than resources.limits.memory (1536Mi)" \
+    --values "${values}" --set-string resources.requests.memory=2Gi
+  expect_template_error "${chart}" "${chart}: memory is compared across binary and decimal units" \
+    "resources.requests.memory (1610612737) is larger than resources.limits.memory (1536Mi)" \
+    --values "${values}" --set-string resources.requests.memory=1610612737
+  expect_template_error "${chart}" "${chart}: memory in exponent notation is compared too" \
+    "resources.requests.memory (2e9) is larger than resources.limits.memory (1536Mi)" \
+    --values "${values}" --set-string resources.requests.memory=2e9
+  expect_template_error "${chart}" "${chart}: E is the exa suffix, not an empty exponent" \
+    "resources.requests.memory (1E) is larger than resources.limits.memory (1536Mi)" \
+    --values "${values}" --set-string resources.requests.memory=1E
+  expect_template_error "${chart}" "${chart}: a CPU request above its limit fails the render" \
+    "resources.requests.cpu (501m) is larger than resources.limits.cpu (500m)" \
+    --values "${values}" --set-string resources.requests.cpu=501m
+  expect_template_error "${chart}" "${chart}: CPU is compared across cores and millicores" \
+    "resources.requests.cpu (0.6) is larger than resources.limits.cpu (500m)" \
+    --values "${values}" --set-string resources.requests.cpu=0.6
 }
 
 ################################################################################

@@ -4,8 +4,8 @@ definition:
   name: EKS Worker
   description: Background worker on EKS for running a long-lived private process with no exposed port, and no Kubernetes manifests or Helm charts to write.
 release:
-  version: 2.0.0
-  description: Size the Spot burst pool for demand beyond the On-Demand baseline. Prometheus triggers no longer count the baseline pods' capacity as Spot demand, so the pool stops running extra Spot pods for work the baseline already serves. When upgrading, remove any baseline subtraction your queries already do, and add subtractBaseline false to triggers that measure a backlog of waiting work.
+  version: 2.0.1
+  description: Refuse a memory or CPU request that is larger than its limit when the release is rendered, with an error that names both values, instead of failing when Kubernetes applies it.
 module:
   inputs:
     - id: section_cluster

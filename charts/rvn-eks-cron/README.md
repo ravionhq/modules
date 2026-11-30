@@ -9,7 +9,7 @@ The pod spec mirrors [`rvn-eks-worker`](../rvn-eks-worker) — same image / env 
 resources / secrets values — so a worker can become a cron and back without
 rewriting them. `schedule` is the only required value beyond the image.
 
-Chart version `0.1.0`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
+Chart version `0.1.1`. See [compatibility policy](../README.md#values-schema-is-a-public-api).
 
 ## Usage
 
@@ -79,7 +79,7 @@ args: ["rake", "db:cleanup"]
 | `args` | list(string) | `[]` | Overrides the image CMD. |
 | `env` | list | `[]` | `[{name, value}]`. Non-secret variables only. |
 | `resources.requests` | map | `{cpu: 100m, memory: 256Mi}` | |
-| `resources.limits` | map | `{memory: 512Mi}` | |
+| `resources.limits` | map | `{memory: 512Mi}` | Each request must be at most the limit for the same resource; the chart refuses to render otherwise. |
 | `terminationGracePeriodSeconds` | int | `30` | |
 
 ### Identity, metadata, scheduling, storage
