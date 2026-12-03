@@ -64,6 +64,9 @@ jobs:
       - name: Test local TFLint installer
         run: node --test .github/scripts/install-tflint-aws.test.mjs
 
+      - name: Test the public ID check
+        run: node --test .github/scripts/check-public-ids.test.mjs
+
       - name: Initialize TFLint plugins with GitHub authentication
         run: tflint --init
         env:
@@ -192,6 +195,11 @@ jobs:
             run: |
               tofu -chdir=database/clickhouse init -backend=false
               tofu -chdir=database/clickhouse test
+
+          - name: WAF module
+            run: |
+              tofu -chdir=security/waf init -backend=false
+              tofu -chdir=security/waf test
 
           # The provider waits 30 seconds after every apply, so this takes minutes.
           # Pull requests run it only when they touch the module or this workflow.
