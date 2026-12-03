@@ -422,7 +422,7 @@ variable "public_alb_certificate_arns" {
 variable "public_alb_ssl_policy" {
   type        = string
   description = "The SSL policy for the public ALB HTTPS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 }
 
 variable "public_alb_idle_timeout" {
@@ -522,7 +522,7 @@ variable "private_alb_certificate_arns" {
 variable "private_alb_ssl_policy" {
   type        = string
   description = "The SSL policy for the private ALB HTTPS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 }
 
 variable "private_alb_idle_timeout" {

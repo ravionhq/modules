@@ -135,7 +135,7 @@ run "load_balancer_terminates_tls_with_the_wildcard_certificate" {
   }
 
   assert {
-    condition     = aws_lb_listener.tls.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-2021-06" && aws_lb_listener.tls.alpn_policy == null
+    condition     = aws_lb_listener.tls.ssl_policy == "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09" && aws_lb_listener.tls.alpn_policy == null
     error_message = "The TLS listener must use a TLS 1.2+ policy and must not negotiate HTTP/2, which the router is not handed over plain TCP"
   }
 

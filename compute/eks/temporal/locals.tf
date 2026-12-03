@@ -308,7 +308,7 @@ locals {
       var.web_ingress_certificate_arn != null ? {
         "alb.ingress.kubernetes.io/certificate-arn" = var.web_ingress_certificate_arn
         "alb.ingress.kubernetes.io/listen-ports"    = "[{\"HTTPS\":443}]"
-        "alb.ingress.kubernetes.io/ssl-policy"      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+        "alb.ingress.kubernetes.io/ssl-policy"      = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
       } : {},
     ) : {},
     var.web_ingress_annotations,

@@ -182,7 +182,7 @@ variable "certificate_arns" {
 variable "ssl_policy" {
   type        = string
   description = "The SSL policy for the HTTPS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 }
 
 ################################################################################
