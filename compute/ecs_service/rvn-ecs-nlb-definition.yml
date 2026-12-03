@@ -3,7 +3,7 @@ definition:
   name: ECS Network Service
   description: Network Load Balanced ECS service for exposing one to five TCP, UDP, or TLS ports through an ECS cluster Network Load Balancer.
 release:
-  version: 2.8.0
+  version: 2.9.0
   description: 'TLS listeners now default to the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. Listeners left on the previous default, ELBSecurityPolicy-TLS13-1-2-2021-06, move to it too. TLS 1.2 clients now need an ECDHE cipher with AES-GCM. Listeners with any other SSL policy are unchanged.'
 module:
   inputs:
@@ -348,7 +348,7 @@ module:
   build:
     $merge:
       - ../../partials/build/ecs-service-image-build.yml
-    soci_enabled: << module.input.capacity_provider == "fargate" || module.input.capacity_provider == "fargate_spot" >>
+    soci_enabled: << (module.input.capacity_provider == "fargate" || module.input.capacity_provider == "fargate_spot") && module.input.soci_enabled != false >>
   deploy:
     $merge:
       - ../../partials/deploy/ecs-service-deploy-common.yml
