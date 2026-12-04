@@ -4,8 +4,8 @@ definition:
   name: EKS Add-ons
   description: Selectable add-ons for an existing EKS cluster.
 release:
-  version: 1.6.0
-  description: 'The public and private ALB HTTPS listeners now default to the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. TLS 1.2 clients now need an ECDHE cipher with AES-GCM. Listeners with an SSL policy set are unchanged.'
+  version: 1.7.0
+  description: 'Nodes running the add-on stores no longer pile up. They are no longer replaced for age by default, and a node that starts draining finishes within an hour instead of waiting on the stores forever beside its replacement, which also kept empty nodes from being removed. Both are configurable as Store node lifetime and Store node drain limit. The settings apply to store nodes launched after the upgrade; existing ones are marked drifted, empty ones are removed, and those running a store keep their old settings until they are replaced (see the module README).'
 module:
   inputs:
     - id: cluster
@@ -582,6 +582,32 @@ module:
       patterns:
         - message: Use integer segments with s, m, or h, such as 1h30m or 720h, or Never.
           pattern: ^(([0-9]+(s|m|h))+|Never)$
+      required: true
+      show_when:
+        karpenter_default_node_pool_creation_enabled: true
+        karpenter_enabled: true
+      type: string
+    - collapsible: true
+      default: Never
+      description: Maximum age of a node running the add-on stores (Prometheus, Mimir, Loki, Tempo). Never replaces them only when their AMI changes or they empty; each move replays a store's write-ahead log.
+      id: addon_stateful_node_pool_expire_after
+      label: Store node lifetime
+      patterns:
+        - message: Use integer segments with s, m, or h, such as 1h30m or 720h, or Never.
+          pattern: ^(([0-9]+(s|m|h))+|Never)$
+      required: true
+      show_when:
+        karpenter_default_node_pool_creation_enabled: true
+        karpenter_enabled: true
+      type: string
+    - collapsible: true
+      default: 1h
+      description: Longest a store node may take to drain. The stores block eviction, so past this Karpenter stops them anyway rather than keep a deleting node and its replacement both running.
+      id: addon_stateful_node_pool_termination_grace_period
+      label: Store node drain limit
+      patterns:
+        - message: Use integer segments with s, m, or h, such as 30m or 1h.
+          pattern: ^([0-9]+(s|m|h))+$
       required: true
       show_when:
         karpenter_default_node_pool_creation_enabled: true
@@ -1934,6 +1960,8 @@ module:
           architectures: '<< module.input.karpenter_default_node_pool_architectures != nil ? module.input.karpenter_default_node_pool_architectures : ["amd64"] >>'
           cpu_limit: '<< module.input.karpenter_default_node_pool_cpu_limit != nil ? module.input.karpenter_default_node_pool_cpu_limit : 100 >>'
           expire_after: '<< module.input.karpenter_default_node_pool_expire_after || "720h" >>'
+        addon_stateful_node_pool_expire_after: << module.input.addon_stateful_node_pool_expire_after || "Never" >>
+        addon_stateful_node_pool_termination_grace_period: << module.input.addon_stateful_node_pool_termination_grace_period || "1h" >>
         node_subnet_ids: << module.input.node_subnet_ids >>
         system_node_count: << module.input.system_node_count >>
         # The compute/eks composite always labels its system node group role=system.

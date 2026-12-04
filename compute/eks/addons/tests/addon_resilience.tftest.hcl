@@ -394,6 +394,58 @@ run "stores_run_on_their_own_on_demand_nodes" {
   }
 }
 
+# The stores block eviction with do-not-disrupt. A store node that starts
+# deleting without a bounded drain never finishes, and the default pool's 720h
+# expiry would start that on every store node each month.
+run "store_nodes_drain_within_a_bound_and_do_not_expire" {
+  command = plan
+
+  assert {
+    condition     = yamldecode(helm_release.karpenter_default_node_pool[0].values[0]).statefulPool.expireAfter == "Never"
+    error_message = "Store nodes must not be replaced for age by default."
+  }
+  assert {
+    condition     = yamldecode(helm_release.karpenter_default_node_pool[0].values[0]).statefulPool.terminationGracePeriod == "1h"
+    error_message = "A store node's drain must be bounded by default, or a deletion waits on its stores forever."
+  }
+}
+
+run "store_node_expiry_and_drain_are_configurable" {
+  command = plan
+
+  variables {
+    addon_stateful_node_pool_expire_after             = "720h"
+    addon_stateful_node_pool_termination_grace_period = null
+  }
+
+  assert {
+    condition     = yamldecode(helm_release.karpenter_default_node_pool[0].values[0]).statefulPool.expireAfter == "720h"
+    error_message = "A store node lifetime must reach the NodePool."
+  }
+  assert {
+    condition     = yamldecode(helm_release.karpenter_default_node_pool[0].values[0]).statefulPool.terminationGracePeriod == null
+    error_message = "Null must leave the drain unbounded."
+  }
+}
+
+run "rejects_a_malformed_store_node_lifetime" {
+  command = plan
+
+  variables {
+    addon_stateful_node_pool_expire_after = "30 days"
+  }
+  expect_failures = [var.addon_stateful_node_pool_expire_after]
+}
+
+run "rejects_a_malformed_store_node_drain_limit" {
+  command = plan
+
+  variables {
+    addon_stateful_node_pool_termination_grace_period = "Never"
+  }
+  expect_failures = [var.addon_stateful_node_pool_termination_grace_period]
+}
+
 run "mimir_stores_run_on_the_stateful_nodes_and_the_rest_with_the_add_ons" {
   command = plan
 
