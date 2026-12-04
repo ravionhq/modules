@@ -8,6 +8,12 @@ resource "aws_acm_certificate" "this" {
   subject_alternative_names = length(var.domains) > 1 ? slice(var.domains, 1, length(var.domains)) : null
   validation_method         = "DNS"
 
+  # ECDSA P-384 until ACM issues ML-DSA certificates. A deliberate classical
+  # exception: CloudFront, ALB, NLB and API Gateway all accept P-384, but none
+  # accepts a post-quantum certificate yet. Changing this replaces the
+  # certificate; the new one reuses the account's existing DNS validation CNAMEs.
+  key_algorithm = "EC_secp384r1"
+
   lifecycle {
     create_before_destroy = true
   }
