@@ -3,8 +3,8 @@
 ################################################################################
 
 output "certificate_arn" {
-  description = "The ARN of the ACM certificate."
-  value       = aws_acm_certificate.this.arn
+  description = "The ARN of the ACM certificate. When certificate_validation_wait_enabled is true, known only once the certificate is ISSUED, so consumers never attach a pending certificate."
+  value       = var.certificate_validation_wait_enabled ? aws_acm_certificate_validation.this[0].certificate_arn : aws_acm_certificate.this.arn
 }
 
 output "certificate_status" {
