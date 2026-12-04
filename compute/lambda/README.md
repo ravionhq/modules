@@ -127,7 +127,7 @@ module "lambda_with_integrations" {
 | Name | Version |
 |------|---------|
 | opentofu/terraform | >= 1.10.0 |
-| aws | >= 5.0 |
+| aws | >= 6.75 |
 
 ## Inputs
 
@@ -154,7 +154,7 @@ module "lambda_with_integrations" {
 | ecr_force_deletion_enabled | Allow deleting the ECR repository even when it contains images | `bool` | `false` | no |
 | ecr_default_lifecycle_policy_enabled | Apply the built-in ECR lifecycle policy | `bool` | `false` | no |
 | memory_size | Memory in MB | `number` | `128` | no |
-| timeout | Timeout in seconds | `number` | `3` | no |
+| timeout | Timeout in seconds (1-1800; Lambda@Edge requires <= 30) | `number` | `3` | no |
 | kms_key_arn | KMS key ARN for environment encryption | `string` | `null` | no |
 | layers | Lambda layer ARNs | `list(string)` | `[]` | no |
 | reserved_concurrent_executions | Reserved concurrency | `number` | `null` | no |
