@@ -1,0 +1,16 @@
+# Each request equals its limit, written in other units. Kubernetes accepts
+# a request equal to its limit, so the chart's request <= limit check must too.
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/demo-worker
+  tag: v1.2.3
+args: ["worker", "--queue=default"]
+env:
+  - name: QUEUE
+    value: default
+resources:
+  requests:
+    cpu: "0.5"
+    memory: 1.5Gi
+  limits:
+    cpu: 500m
+    memory: 1536Mi

@@ -1,0 +1,23 @@
+# Each request equals its limit, written in other units. Kubernetes accepts
+# a request equal to its limit, so the chart's request <= limit check must too.
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/demo-web
+  tag: v1.2.3
+containerPort: 3000
+env:
+  - name: LOG_LEVEL
+    value: info
+  - name: PORT
+    value: "3000"
+probes:
+  liveness:
+    path: /healthz
+  readiness:
+    path: /healthz
+resources:
+  requests:
+    cpu: "0.5"
+    memory: 1.5Gi
+  limits:
+    cpu: 500m
+    memory: 1536Mi

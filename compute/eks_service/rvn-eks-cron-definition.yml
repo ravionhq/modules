@@ -5,8 +5,8 @@ definition:
   name: EKS Cron Job
   description: Scheduled job on EKS for running a container on a cron schedule, with no Kubernetes manifests or Helm charts to write.
 release:
-  version: 1.0.0
-  description: Prepare the first stable release.
+  version: 1.0.1
+  description: Refuse a memory or CPU request that is larger than its limit when the release is rendered, with an error that names both values, instead of failing when Kubernetes applies it.
 module:
   inputs:
     - id: section_cluster
