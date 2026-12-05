@@ -55,6 +55,13 @@ run "eso_grants_belong_to_a_per_cluster_service_account" {
     condition     = google_service_account_iam_member.external_secrets_workload_identity[0].member == "serviceAccount:test-project.svc.id.goog[external-secrets/external-secrets]"
     error_message = "The controller's Kubernetes service account must be allowed to act as the Google service account."
   }
+
+  # The same namespace and service account in a sibling cluster is the same
+  # principal, so the binding must only accept tokens from this cluster.
+  assert {
+    condition     = google_service_account_iam_member.external_secrets_workload_identity[0].condition[0].expression == "request.auth.claims.google.providerId == 'container.googleapis.com/v1/projects/test-project/locations/us-central1/clusters/test-cluster'"
+    error_message = "Only this cluster's controller may act as its Google service account."
+  }
 }
 
 run "eso_secret_ids_narrow_access_to_those_secrets" {

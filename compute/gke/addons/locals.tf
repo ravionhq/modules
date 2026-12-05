@@ -7,6 +7,10 @@ locals {
 
   workload_identity_pool = "${var.project_id}.svc.id.goog"
 
+  # The identity provider Workload Identity registers for this cluster in the
+  # project's pool, as tokens from its pods name it.
+  cluster_identity_provider = "container.googleapis.com/v1/projects/${var.project_id}/locations/${var.region}/clusters/${var.cluster_name}"
+
   # Every cluster in a project shares one Workload Identity pool, so the same
   # namespace and service account name is the same IAM principal in each. The
   # controller therefore acts as a Google service account of its own cluster,
