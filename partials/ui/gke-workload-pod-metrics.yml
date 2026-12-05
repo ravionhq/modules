@@ -22,7 +22,7 @@
     gcp_account_id: << module.input.gcp_account_id >>
     project_id: << module.input.project_id >>
     unit: percent
-    query: '100 * avg(kubernetes_io:container_cpu_request_utilization{monitored_resource="k8s_container",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"})'
+    query: '100 * avg(kubernetes_io:container_cpu_request_utilization{monitored_resource="k8s_container",location="<< module.input.gcp_region >>",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"})'
 - id: memory_working_set
   name: Memory used
   type: line
@@ -31,7 +31,7 @@
     gcp_account_id: << module.input.gcp_account_id >>
     project_id: << module.input.project_id >>
     unit: bytes
-    query: 'sum(kubernetes_io:container_memory_used_bytes{monitored_resource="k8s_container",memory_type="non-evictable",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"})'
+    query: 'sum(kubernetes_io:container_memory_used_bytes{monitored_resource="k8s_container",memory_type="non-evictable",location="<< module.input.gcp_region >>",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"})'
 - id: container_restarts
   name: Container restarts
   type: line
@@ -40,7 +40,7 @@
     gcp_account_id: << module.input.gcp_account_id >>
     project_id: << module.input.project_id >>
     unit: count
-    query: 'sum(increase(kubernetes_io:container_restart_count{monitored_resource="k8s_container",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
+    query: 'sum(increase(kubernetes_io:container_restart_count{monitored_resource="k8s_container",location="<< module.input.gcp_region >>",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
 - id: network_in
   name: Network in
   type: line
@@ -49,7 +49,7 @@
     gcp_account_id: << module.input.gcp_account_id >>
     project_id: << module.input.project_id >>
     unit: bytes_per_second
-    query: 'sum(rate(kubernetes_io:pod_network_received_bytes_count{monitored_resource="k8s_pod",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
+    query: 'sum(rate(kubernetes_io:pod_network_received_bytes_count{monitored_resource="k8s_pod",location="<< module.input.gcp_region >>",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
 - id: network_out
   name: Network out
   type: line
@@ -58,4 +58,4 @@
     gcp_account_id: << module.input.gcp_account_id >>
     project_id: << module.input.project_id >>
     unit: bytes_per_second
-    query: 'sum(rate(kubernetes_io:pod_network_sent_bytes_count{monitored_resource="k8s_pod",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
+    query: 'sum(rate(kubernetes_io:pod_network_sent_bytes_count{monitored_resource="k8s_pod",location="<< module.input.gcp_region >>",cluster_name="<< module.input.cluster_name >>",namespace_name="<< module.input.namespace >>",pod_name=~"<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?"}[$__rate_interval]))'
