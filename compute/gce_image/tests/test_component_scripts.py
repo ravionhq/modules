@@ -15,7 +15,10 @@ import unittest
 from pathlib import Path
 
 MODULE_DIR = Path(__file__).resolve().parents[1]
-TOFU_BIN = os.environ.get("TOFU_BIN") or shutil.which("tofu")
+# setup-opentofu's wrapper does not pass stdin on, so `tofu console` behind it
+# never reads its expression. Use the real binary the wrapper calls.
+WRAPPED_TOFU = Path(os.environ.get("TOFU_CLI_PATH", "/nonexistent")) / "tofu-bin"
+TOFU_BIN = os.environ.get("TOFU_BIN") or (str(WRAPPED_TOFU) if WRAPPED_TOFU.is_file() else shutil.which("tofu"))
 TIMEOUT_BIN = shutil.which("timeout")
 
 # A default that would break any naive quoting: both quote kinds, a command
@@ -98,7 +101,7 @@ def render_scripts():
         console = subprocess.run(
             [TOFU_BIN, "console", "-var-file=test.tfvars.json", "-no-color"],
             cwd=work, input="jsonencode(local.component_scripts)\n",
-            check=True, capture_output=True, text=True,
+            check=True, capture_output=True, text=True, timeout=120,
         )
         return json.loads(json.loads(console.stdout.strip()))
     finally:
