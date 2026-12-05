@@ -229,7 +229,7 @@ module:
 
     ## External secrets
 
-    The operator's Kubernetes service account acts as a Google service account created for this cluster, through Workload Identity, and that account is granted `roles/secretmanager.secretAccessor`. No key is created. Every cluster in a project shares one Workload Identity pool, so a per-cluster account keeps removing one cluster's add-ons from revoking another cluster's access. Leave **Readable secrets** empty to allow every secret in the project, or list secrets (including full names in other projects) to grant access to only those.
+    The operator's Kubernetes service account acts as a Google service account created for this cluster, through Workload Identity, and that account is granted `roles/secretmanager.secretAccessor`. No key is created. Every cluster in a project shares one Workload Identity pool, so a per-cluster account keeps removing one cluster's add-ons from revoking another cluster's access. Only tokens issued by this cluster may act as that account, so the same namespace and service account in another cluster cannot read its secrets. Leave **Readable secrets** empty to allow every secret in the project, or list secrets (including full names in other projects) to grant access to only those.
 
     The shared `ravion-gcp` ClusterSecretStore is limited to **Allowed namespaces**: any pod in an allowed namespace can read every secret the operator can, so the store is not created without them. Reference a secret from an ExternalSecret in one of those namespaces:
 

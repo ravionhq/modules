@@ -33,6 +33,14 @@ resource "google_service_account_iam_member" "external_secrets_workload_identity
   service_account_id = google_service_account.external_secrets[0].name
   role               = "roles/iam.workloadIdentityUser"
   member             = "serviceAccount:${local.workload_identity_pool}[${var.eso_namespace}/${var.eso_service_account}]"
+
+  # The member is the same principal in every cluster of the project, so only
+  # tokens issued by this cluster may act as its account.
+  condition {
+    title       = "only-cluster-${var.cluster_name}"
+    description = "Only the External Secrets controller of GKE cluster ${var.cluster_name} in ${var.region}."
+    expression  = "request.auth.claims.google.providerId == '${local.cluster_identity_provider}'"
+  }
 }
 
 # Every secret in the project, unless eso_secret_ids narrows it.

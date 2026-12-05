@@ -38,7 +38,7 @@ module "gke_addons" {
 
 With the External Secrets Operator on, the identity running Terraform also needs `roles/iam.serviceAccountAdmin` and `roles/resourcemanager.projectIamAdmin` (or `roles/secretmanager.admin` when `eso_secret_ids` lists secrets).
 
-The controller acts as its own Google service account, not as its Kubernetes service account's principal: every cluster in a project shares one Workload Identity pool, so that principal would be identical across clusters, and destroying one cluster's add-ons would revoke the grant for all of them.
+The controller acts as its own Google service account, not as its Kubernetes service account's principal: every cluster in a project shares one Workload Identity pool, so that principal would be identical across clusters, and destroying one cluster's add-ons would revoke the grant for all of them. The binding that lets the controller act as that account is also conditioned on tokens issued by this cluster, so the same namespace and service account in a sibling cluster cannot use it.
 
 ## Requirements
 
