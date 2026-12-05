@@ -3,8 +3,8 @@ definition:
   name: Lambda Function
   description: AWS Lambda function with zip or container image deployments, alias-based releases, IAM, logs, and optional function URLs.
 release:
-  version: 2.4.0
-  description: Automatically size sandbox build CPU, memory, and disk from previous builds, with an option to use fixed sizes.
+  version: 2.5.0
+  description: Allow function timeouts up to 30 minutes.
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -292,9 +292,9 @@ module:
     - id: timeout
       label: Timeout (secs)
       type: number
-      description: Maximum runtime for a single invocation.
+      description: Maximum runtime for a single invocation, up to 30 minutes.
       min: 1
-      max: 900
+      max: 1800
       required: true
       default: 5
       show_when:
