@@ -41,7 +41,7 @@ resource "google_dns_record_set" "this" {
       error_message = "More than one ${each.value.type} record resolves to ${each.value.fqdn}; use a routing_policy for several answers."
     }
     precondition {
-      condition     = endswith(each.value.fqdn, local.dns_name)
+      condition     = each.value.fqdn == local.dns_name || endswith(each.value.fqdn, ".${local.dns_name}")
       error_message = "Record ${each.value.fqdn} is not inside the zone ${local.dns_name}."
     }
   }

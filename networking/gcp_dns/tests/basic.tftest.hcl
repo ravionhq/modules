@@ -106,7 +106,7 @@ run "fully_qualified_record_outside_zone_fails" {
     zone_creation_enabled = false
     zone_name             = "existing-zone"
     records = [
-      { name = "app.other.com.", type = "A", rrdatas = ["203.0.113.10"] },
+      { name = "app.notexisting.example.com.", type = "A", rrdatas = ["203.0.113.10"] },
     ]
   }
 
