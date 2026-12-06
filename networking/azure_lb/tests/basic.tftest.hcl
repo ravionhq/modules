@@ -89,7 +89,8 @@ run "public_udp" {
       azurerm_network_security_rule.health_probe[0].destination_port_range == "8080" &&
       azurerm_network_security_rule.clients[0].protocol == "Udp" &&
       azurerm_network_security_rule.clients[0].destination_port_ranges == toset(["7777"]) &&
-      azurerm_network_security_rule.clients[0].source_address_prefixes == toset(["Internet"]) &&
+      azurerm_network_security_rule.clients[0].source_address_prefix == "Internet" &&
+      azurerm_network_security_rule.clients[0].source_address_prefixes == null &&
       azurerm_network_security_rule.clients[0].priority == 1001
     )
     error_message = "The NSG should allow probes from AzureLoadBalancer and UDP clients from the internet on the backend port."
@@ -103,6 +104,8 @@ run "port_mapping_and_existing_public_ip" {
     protocol     = "Tcp"
     ports        = [{ port = 443, backend_port = 8443 }, { port = 80, backend_port = 8080 }]
     public_ip_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ips/providers/Microsoft.Network/publicIPAddresses/partner"
+
+    ingress_source_address_prefixes = ["203.0.113.0/24", "198.51.100.7"]
   }
 
   assert {
@@ -119,6 +122,26 @@ run "port_mapping_and_existing_public_ip" {
     condition     = azurerm_network_security_rule.clients[0].destination_port_ranges == toset(["8443", "8080"])
     error_message = "The NSG should allow the backend ports, which is where passthrough traffic arrives."
   }
+
+  assert {
+    condition = (
+      azurerm_network_security_rule.clients[0].source_address_prefix == null &&
+      azurerm_network_security_rule.clients[0].source_address_prefixes == toset(["203.0.113.0/24", "198.51.100.7"])
+    )
+    error_message = "Several client ranges should go into the plural source prefixes."
+  }
+}
+
+run "service_tag_must_be_the_only_ingress_source" {
+  command = plan
+
+  variables {
+    protocol                        = "Tcp"
+    ports                           = [{ port = 443 }]
+    ingress_source_address_prefixes = ["Internet", "203.0.113.0/24"]
+  }
+
+  expect_failures = [var.ingress_source_address_prefixes]
 }
 
 run "internal_needs_subnet" {
@@ -165,7 +188,7 @@ run "internal_ha_ports" {
     condition = (
       azurerm_network_security_rule.clients[0].protocol == "*" &&
       azurerm_network_security_rule.clients[0].destination_port_range == "*" &&
-      azurerm_network_security_rule.clients[0].source_address_prefixes == toset(["VirtualNetwork"])
+      azurerm_network_security_rule.clients[0].source_address_prefix == "VirtualNetwork"
     )
     error_message = "The NSG should allow all protocols from the virtual network."
   }

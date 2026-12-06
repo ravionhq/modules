@@ -33,7 +33,9 @@ module "dns" {
   ]
 }
 
-# Private zone linked to a network
+# Private zone linked to an existing network. Each link is keyed by its
+# network ID, so the IDs must be known when planning: deploy the network first
+# (as Ravion does) rather than creating it in the same run.
 module "internal_dns" {
   source = "git::https://github.com/ravionhq/modules.git//networking/azure_dns?ref=v1.0.0"
 
@@ -41,7 +43,7 @@ module "internal_dns" {
   location                         = "eastus"
   dns_name                         = "internal.example.com"
   private_zone_enabled             = true
-  private_zone_virtual_network_ids = [module.network.vnet_id]
+  private_zone_virtual_network_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/acme-prod-network/providers/Microsoft.Network/virtualNetworks/acme-prod"]
 }
 ```
 

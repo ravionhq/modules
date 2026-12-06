@@ -140,11 +140,10 @@ resource "azurerm_dns_txt_record" "this" {
   ttl                 = each.value.ttl
 
   dynamic "record" {
-    for_each = each.value.values
+    for_each = each.value.txt_values
 
     content {
-      # Zone file syntax quotes TXT strings; Azure stores them unquoted.
-      value = can(regex("^\".*\"$", record.value)) ? substr(record.value, 1, length(record.value) - 2) : record.value
+      value = record.value
     }
   }
 
@@ -250,11 +249,10 @@ resource "azurerm_private_dns_txt_record" "this" {
   ttl                 = each.value.ttl
 
   dynamic "record" {
-    for_each = each.value.values
+    for_each = each.value.txt_values
 
     content {
-      # Zone file syntax quotes TXT strings; Azure stores them unquoted.
-      value = can(regex("^\".*\"$", record.value)) ? substr(record.value, 1, length(record.value) - 2) : record.value
+      value = record.value
     }
   }
 

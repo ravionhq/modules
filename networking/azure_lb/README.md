@@ -105,7 +105,7 @@ module "internal_lb" {
 | network_security_group_name | Backends' subnet NSG | `string` | `null` | when creating NSG rules |
 | network_security_group_resource_group_name | Resource group of that NSG | `string` | `null` | when creating NSG rules |
 | nsg_rule_priority | Probe rule priority; the client rule uses the next number | `number` | `1000` | no |
-| ingress_source_address_prefixes | Client prefixes or service tags | `list(string)` | `Internet` / `VirtualNetwork` | no |
+| ingress_source_address_prefixes | Client address ranges, or one service tag | `list(string)` | `Internet` / `VirtualNetwork` | no |
 | backend_application_security_group_ids | Backend ASGs the NSG rules target | `list(string)` | `[]` | no |
 
 ## Outputs

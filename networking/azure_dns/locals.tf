@@ -43,6 +43,16 @@ locals {
         lower(trimsuffix(record.name, ".")) != local.domain &&
         !endswith(lower(trimsuffix(record.name, ".")), ".${local.domain}")
       )
+      # Zone file syntax quotes TXT strings and splits long ones into chunks
+      # ("part1" "part2"); Azure takes the joined, unquoted text and splits it
+      # itself.
+      txt_values = [
+        for value in record.values : (
+          can(regex("^\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s+\"(?:[^\"\\\\]|\\\\.)*\")*\\s*$", value))
+          ? replace(replace(join("", [for chunk in regexall("\"((?:[^\"\\\\]|\\\\.)*)\"", value) : chunk[0]]), "\\\"", "\""), "\\\\", "\\")
+          : value
+        )
+      ]
     })
   }
 
