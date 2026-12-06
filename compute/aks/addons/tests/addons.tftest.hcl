@@ -34,15 +34,6 @@ mock_provider "azurerm" {
   }
 }
 
-mock_provider "http" {
-  mock_data "http" {
-    defaults = {
-      status_code   = 200
-      response_body = "{\"access_token\":\"test-token\"}"
-    }
-  }
-}
-
 mock_provider "helm" {}
 
 variables {

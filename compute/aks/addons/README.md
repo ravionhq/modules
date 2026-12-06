@@ -12,7 +12,7 @@ AKS itself provides the rest of what the EKS Add-ons module installs: load balan
 
 Module definition: `rvn-aks-addons` ([`rvn-aks-addons-definition.yml`](rvn-aks-addons-definition.yml)).
 
-> **Connectivity:** the cluster has local accounts disabled, so the Helm provider authenticates with a Microsoft Entra token for the AKS server application. With `kubernetes_token_source = "imds"` (the default) the token comes from the instance metadata service for the managed identity running Terraform, as on a Ravion runner; no `kubelogin` or Azure CLI is needed. `compute/aks` grants that identity AKS RBAC Cluster Admin (`runner_cluster_admin_enabled`). For local runs set `kubernetes_token_source = "azurecli"`, which runs `kubelogin get-token --login azurecli`. The runner must reach the API server: for a private cluster, or one with authorized IP ranges, run it from a network that can.
+> **Connectivity:** the cluster has local accounts disabled, so the Helm provider authenticates with a Microsoft Entra token for the AKS server application. With `kubernetes_token_source = "imds"` (the default) an exec credential plugin (`sh` and `curl`) asks the instance metadata service for a token for the managed identity running Terraform, as on a Ravion runner; no `kubelogin` or Azure CLI is needed. Because the token is fetched each time Helm connects, applying a saved plan later uses a fresh token. `compute/aks` grants that identity AKS RBAC Cluster Admin (`runner_cluster_admin_enabled`). For local runs set `kubernetes_token_source = "azurecli"`, which runs `kubelogin get-token --login azurecli`. The runner must reach the API server: for a private cluster, or one with authorized IP ranges, run it from a network that can.
 
 ## Placement
 
@@ -48,7 +48,6 @@ Each cluster has its own OIDC issuer, so the federated credential accepts only t
 | opentofu/terraform | >= 1.10.0 |
 | azurerm | >= 4.65, < 5.0 |
 | helm | >= 3.1 |
-| http | >= 3.4 |
 
 ## Inputs
 

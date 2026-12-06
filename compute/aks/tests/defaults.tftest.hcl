@@ -204,3 +204,16 @@ run "kms_key_requires_its_vault" {
 
   expect_failures = [var.secrets_key_vault_id]
 }
+
+run "pool_names_ending_in_tmp_are_reserved_for_rotation" {
+  command = plan
+
+  variables {
+    node_pools = {
+      web    = {}
+      webtmp = {}
+    }
+  }
+
+  expect_failures = [var.node_pools]
+}
