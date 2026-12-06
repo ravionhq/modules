@@ -82,9 +82,9 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
   {
     givenId: "machine-image",
     name: "Machine image",
-    description: "For AMIs baked from a parent image and distributed to the regions and accounts that launch them.",
+    description: "For AMIs and Azure Compute Gallery images baked from a parent image for the machines that launch them.",
     sortOrder: 95,
-    definitionTypes: ["rvn-aws-ami"],
+    definitionTypes: ["rvn-aws-ami", "rvn-azure-image"],
   },
   {
     givenId: "network",

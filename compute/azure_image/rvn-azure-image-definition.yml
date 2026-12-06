@@ -1,0 +1,687 @@
+definition:
+  type: rvn-azure-image
+  name: Azure image
+  description: Creates what Azure Compute Gallery images are built with, and releases a new image version with every deploy.
+release:
+  version: 0.1.0
+  description: Build, test, publish and retire Azure Compute Gallery image versions with every deploy.
+module:
+  outputs:
+    - id: azure_subscription_id
+      type: string
+      label: Subscription ID
+    - id: resource_group_name
+      type: string
+      label: Resource group
+    - id: gallery_name
+      type: string
+      label: Compute Gallery
+    - id: image_definition_id
+      type: string
+      label: Image definition ID
+      description: A VM created from it boots the newest published image version.
+    - id: builder_identity_id
+      type: string
+      label: Builder identity
+    - id: component_storage_account
+      type: string
+      label: Component storage account
+    - id: module_instance_id
+      type: string
+      label: Module instance ID
+  inputs:
+    - $include: ../../partials/inputs/azure-account.yml
+    - $merge:
+        - ../../partials/inputs/azure-region.yml
+      description: Region of the gallery, the component scripts, and the builder and test VMs.
+    - id: section_general
+      label: General
+      type: section
+    - default: <<project.given_id>>-<<environment.given_id>>-<<module.given_id>>
+      description: Prefix of the resource group, builder identity, gallery, image definition, and every builder and test VM.
+      id: name
+      immutable: true
+      label: Name
+      patterns:
+        - message: 1-40 lowercase letters, numbers, and hyphens. Start with a letter and end with a letter or number.
+          pattern: ^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$
+      required: true
+      type: string
+    - collapsible: true
+      description: Leave blank for <name>-image. Deploys create their VMs and image versions in it too.
+      id: resource_group_name
+      immutable: true
+      label: Resource group
+      patterns:
+        - message: 1-90 letters, numbers, underscores, hyphens, periods, or parentheses. Must not end with a period.
+          pattern: ^$|^[-\w\.\(\)]{0,89}[-\w\(\)]$
+      type: string
+    - id: section_parent_image
+      label: Parent image
+      type: section
+    - default: marketplace
+      description: Build on a Marketplace image, looked up again by every deploy when its version is latest, or on one image.
+      id: parent_image_source
+      label: Parent image source
+      required: true
+      type: string
+      values:
+        - label: Marketplace image
+          description: Such as Canonical's Ubuntu Server 24.04 LTS.
+          value: marketplace
+        - label: Specific image
+          description: An image version or managed image, by its resource ID.
+          value: image
+    - default: Canonical
+      id: parent_image_publisher
+      label: Publisher
+      required: true
+      show_when:
+        parent_image_source: marketplace
+      type: string
+    - default: ubuntu-24_04-lts
+      id: parent_image_offer
+      label: Offer
+      required: true
+      show_when:
+        parent_image_source: marketplace
+      type: string
+    - default: server
+      description: Pick a SKU of the image definition's generation and architecture.
+      id: parent_image_sku
+      label: SKU
+      required: true
+      show_when:
+        parent_image_source: marketplace
+      type: string
+    - default: latest
+      description: latest takes the newest version on every deploy.
+      id: parent_image_version
+      label: Version
+      required: true
+      show_when:
+        parent_image_source: marketplace
+      type: string
+    - description: Resource ID of a Compute Gallery image version or a managed image.
+      id: parent_image
+      label: Parent image
+      patterns:
+        - message: Use the resource ID of a gallery image version or a managed image.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Cc][Oo][Mm][Pp][Uu][Tt][Ee]/([Gg][Aa][Ll][Ll][Ee][Rr][Ii][Ee][Ss]/[^/]+/[Ii][Mm][Aa][Gg][Ee][Ss]/[^/]+/[Vv][Ee][Rr][Ss][Ii][Oo][Nn][Ss]/[^/]+|[Ii][Mm][Aa][Gg][Ee][Ss]/[^/]+)$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/images/providers/Microsoft.Compute/galleries/base/images/ubuntu/versions/1.0.0
+      required: true
+      show_when:
+        parent_image_source: image
+      type: string
+    - id: section_image
+      label: Image
+      type: section
+    - default: []
+      description: Components each deploy runs, in order. Build and validate steps run on the builder VM; test steps run on a VM booted from the finished image version.
+      id: components
+      item_inputs:
+        - description: Used in the component script's name.
+          id: name
+          label: Name
+          patterns:
+            - message: 1-40 lowercase letters, numbers, hyphens, or underscores. Start and end with a letter or number.
+              pattern: ^[a-z0-9]([a-z0-9_-]{0,38}[a-z0-9])?$
+          placeholder: provision
+          required: true
+          type: string
+        - collapsible: true
+          description: Written at the top of the component script.
+          id: description
+          label: Description
+          placeholder: Installs the application runtime
+          type: string
+        - collapsible: true
+          default: []
+          description: Values the steps read as environment variables of the same name. Each deploy passes the values and can override them, so changing a value leaves the component alone.
+          id: parameter_definitions
+          item_inputs:
+            - description: Steps read it as $Name.
+              id: name
+              label: Name
+              patterns:
+                - message: 1-128 letters, numbers, or underscores. Start with a letter or underscore.
+                  pattern: ^[A-Za-z_][A-Za-z0-9_]{0,127}$
+              placeholder: ReleaseVersion
+              required: true
+              type: string
+            - description: Passed by each deploy unless the deploy overrides it. Leave blank to use the default.
+              id: value
+              label: Value
+              placeholder: v1.2.3
+              type: string
+            - collapsible: true
+              description: Used when a deploy passes none. A parameter with neither stays unset, and a step that reads it fails.
+              id: default
+              label: Default
+              type: string
+            - collapsible: true
+              id: description
+              label: Description
+              type: string
+          item_label: Parameter
+          item_title:
+            fallback: Parameter
+            template: "{name}"
+          label: Parameters
+          type: object_array
+        - default: []
+          description: Steps that build the image, in order.
+          id: build_steps
+          item_inputs:
+            - description: Unique within the phase.
+              id: name
+              label: Name
+              patterns:
+                - message: 1-128 letters, numbers, hyphens, or underscores. Start with a letter or number.
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$
+              placeholder: InstallRuntime
+              required: true
+              type: string
+            - add_button_label: Add command
+              default: []
+              description: Bash commands run in order with set -euo pipefail. The step fails on the first one that exits non-zero.
+              id: commands
+              label: Commands
+              placeholder: apt-get install -y nginx
+              required: true
+              type: string_array
+            - collapsible: true
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
+              id: timeout_seconds
+              label: Timeout (seconds)
+              min: 1
+              type: number
+          item_label: Step
+          item_title:
+            fallback: Step
+            template: "{name}"
+          label: Build steps
+          type: object_array
+        - collapsible: true
+          default: []
+          description: Checks run on the builder VM after every component's build steps.
+          id: validate_steps
+          item_inputs:
+            - description: Unique within the phase.
+              id: name
+              label: Name
+              patterns:
+                - message: 1-128 letters, numbers, hyphens, or underscores. Start with a letter or number.
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$
+              placeholder: InstallRuntime
+              required: true
+              type: string
+            - add_button_label: Add command
+              default: []
+              description: Bash commands run in order with set -euo pipefail. The step fails on the first one that exits non-zero.
+              id: commands
+              label: Commands
+              placeholder: apt-get install -y nginx
+              required: true
+              type: string_array
+            - collapsible: true
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
+              id: timeout_seconds
+              label: Timeout (seconds)
+              min: 1
+              type: number
+          item_label: Step
+          item_title:
+            fallback: Step
+            template: "{name}"
+          label: Validate steps
+          type: object_array
+        - collapsible: true
+          default: []
+          description: Checks run on a VM booted from the finished image version. A failure deletes the version.
+          id: test_steps
+          item_inputs:
+            - description: Unique within the phase.
+              id: name
+              label: Name
+              patterns:
+                - message: 1-128 letters, numbers, hyphens, or underscores. Start with a letter or number.
+                  pattern: ^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$
+              placeholder: InstallRuntime
+              required: true
+              type: string
+            - add_button_label: Add command
+              default: []
+              description: Bash commands run in order with set -euo pipefail. The step fails on the first one that exits non-zero.
+              id: commands
+              label: Commands
+              placeholder: apt-get install -y nginx
+              required: true
+              type: string_array
+            - collapsible: true
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
+              id: timeout_seconds
+              label: Timeout (seconds)
+              min: 1
+              type: number
+          item_label: Step
+          item_title:
+            fallback: Step
+            template: "{name}"
+          label: Test steps
+          type: object_array
+      item_label: Component
+      item_title:
+        fallback: Component
+        template: "{name}"
+      label: Components
+      required: true
+      type: object_array
+    - collapsible: true
+      description: Description of the image definition every version belongs to.
+      id: description
+      label: Image description
+      patterns:
+        - message: 1024 characters or fewer.
+          pattern: ^.{0,1024}$
+      type: string
+    - collapsible: true
+      default: V2
+      description: The parent image must be of the same generation.
+      id: hyper_v_generation
+      immutable: true
+      label: VM generation
+      required: true
+      type: string
+      values:
+        - label: Generation 2
+          value: V2
+        - label: Generation 1
+          value: V1
+    - collapsible: true
+      default: x64
+      description: The parent image and the VM size must match it.
+      id: architecture
+      immutable: true
+      label: Architecture
+      required: true
+      type: string
+      values:
+        - value: x64
+        - value: Arm64
+    - collapsible: true
+      default: true
+      description: Lets VMs boot the images with or without Trusted Launch. Needs generation 2.
+      id: trusted_launch_supported
+      immutable: true
+      label: Trusted Launch supported
+      type: boolean
+    - collapsible: true
+      default: true
+      id: accelerated_network_support_enabled
+      immutable: true
+      label: Accelerated networking
+      type: boolean
+    - collapsible: true
+      default: false
+      description: For VM sizes that use the NVMe disk controller. The parent image must support it.
+      id: disk_controller_type_nvme_enabled
+      immutable: true
+      label: NVMe disk controller
+      type: boolean
+    - add_button_label: Add region
+      collapsible: true
+      default: []
+      description: Other regions each version is replicated to, beside the gallery's own. VMs can boot it only in these regions.
+      id: target_regions
+      label: Replica regions
+      type: string_array
+      values: $values:azure/regions
+    - collapsible: true
+      default: 1
+      description: Replicas of each version per region. Add replicas when many VMs boot from it at once.
+      id: replica_count
+      label: Replicas per region
+      max: 100
+      min: 1
+      type: number
+    - collapsible: true
+      default: Standard_LRS
+      description: Storage of each version's replicas.
+      id: replica_storage_account_type
+      label: Replica storage
+      type: string
+      values:
+        - label: Standard HDD, locally redundant
+          value: Standard_LRS
+        - label: Standard HDD, zone-redundant
+          value: Standard_ZRS
+        - label: Premium SSD, locally redundant
+          value: Premium_LRS
+    - add_button_label: Add principal
+      collapsible: true
+      default: []
+      description: Object IDs of identities, in any tenant, that may create VMs from the image versions.
+      id: image_reader_principal_ids
+      label: Image readers
+      placeholder: 00000000-0000-0000-0000-000000000000
+      type: string_array
+    - id: section_build
+      label: Build VMs
+      type: section
+    - default: Standard_D4s_v5
+      description: VM size of the builder and test VMs. Must match the architecture.
+      id: vm_size
+      label: VM size
+      required: true
+      type: string
+    - default: 30
+      description: The image's size, and so the smallest OS disk a VM booted from it can have. At least the parent image's.
+      id: os_disk_size_gb
+      label: OS disk size (GB)
+      max: 4095
+      min: 30
+      required: true
+      type: number
+    - default: StandardSSD_LRS
+      description: Must be one the VM size supports.
+      id: os_disk_storage_account_type
+      label: OS disk type
+      required: true
+      type: string
+      values:
+        - label: Standard SSD
+          value: StandardSSD_LRS
+        - label: Premium SSD
+          value: Premium_LRS
+        - label: Standard HDD
+          value: Standard_LRS
+    - description: Such as the private subnet ID of an Azure Virtual Network module, in the same subscription.
+      id: subnet_id
+      label: Subnet ID
+      patterns:
+        - message: A subnet resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/main-private
+      required: true
+      type: string
+    - collapsible: true
+      description: Leave blank to place the VMs in no particular zone.
+      id: zone
+      label: Availability zone
+      type: string
+      values:
+        - value: "1"
+        - value: "2"
+        - value: "3"
+    - collapsible: true
+      default: false
+      description: Off needs a NAT gateway on the subnet, as the Azure Virtual Network module creates, for whatever the components download.
+      id: public_ip
+      label: Public IP address
+      type: boolean
+    - add_button_label: Add role assignment
+      collapsible: true
+      default: []
+      description: Roles for the builder identity, beyond reading its components.
+      id: builder_role_assignments
+      item_inputs:
+        - id: role_definition_name
+          label: Role
+          placeholder: AcrPull
+          required: true
+          type: string
+        - description: Resource ID, resource group, or subscription the role applies to.
+          id: scope
+          label: Scope
+          placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/registry/providers/Microsoft.ContainerRegistry/registries/acme
+          required: true
+          type: string
+      item_label: Role assignment
+      item_title:
+        fallback: Role assignment
+        template: "{role_definition_name}"
+      label: Builder roles
+      type: object_array
+    - add_button_label: Add container
+      collapsible: true
+      default: []
+      description: Blob containers the builder may read, by resource ID.
+      id: builder_storage_container_ids
+      label: Containers the builder reads
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/releases/providers/Microsoft.Storage/storageAccounts/acmereleases/blobServices/default/containers/releases
+      type: string_array
+    - add_button_label: Add principal
+      collapsible: true
+      default: []
+      description: Object IDs of other identities that may attach the builder identity to VMs.
+      id: deployer_principal_ids
+      label: Deployers
+      placeholder: 00000000-0000-0000-0000-000000000000
+      type: string_array
+    - collapsible: true
+      default: 30
+      description: Days an earlier component script stays readable by builds that started before the change, counted from when it was uploaded.
+      id: component_retention_days
+      label: Component retention (days)
+      min: 1
+      type: number
+    - id: section_retention
+      label: Retention
+      type: section
+    - default: 5
+      description: Newest published versions kept in latest. Each deploy excludes older published versions from latest and sets their end-of-life date.
+      id: retention_published_image_count
+      label: Published versions to keep
+      max: 100
+      min: 1
+      required: true
+      type: number
+    - default: 10
+      description: Versions kept after the published ones. Each deploy deletes older versions.
+      id: retention_private_image_count
+      label: Unpublished versions to keep
+      max: 1000
+      min: 0
+      required: true
+      type: number
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: compute/azure_image
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        accelerated_network_support_enabled: '<< module.input.accelerated_network_support_enabled != nil ? module.input.accelerated_network_support_enabled : true >>'
+        architecture: '<< module.input.architecture || "x64" >>'
+        azure_subscription_id: << module.input.azure_subscription_id >>
+        builder_role_assignments: << module.input.builder_role_assignments || [] >>
+        builder_storage_container_ids: << module.input.builder_storage_container_ids || [] >>
+        component_retention_days: '<< module.input.component_retention_days != nil ? module.input.component_retention_days : 30 >>'
+        components: << module.input.components || [] >>
+        deployer_principal_ids: << module.input.deployer_principal_ids || [] >>
+        disk_controller_type_nvme_enabled: << module.input.disk_controller_type_nvme_enabled == true >>
+        hyper_v_generation: '<< module.input.hyper_v_generation || "V2" >>'
+        image_description: << module.input.description || nil >>
+        image_reader_principal_ids: << module.input.image_reader_principal_ids || [] >>
+        location: << module.input.azure_region >>
+        module_instance_id: << module.id >>
+        name: << module.input.name >>
+        resource_group_name: << module.input.resource_group_name || nil >>
+        subnet_id: << module.input.subnet_id >>
+        tags:
+          $include: ../../partials/stack/ravion-tags.yml
+        trusted_launch_supported: '<< module.input.trusted_launch_supported != nil ? module.input.trusted_launch_supported : true >>'
+  deploy:
+    type: azure:image
+    concurrency:
+      queue_overflow: oldest
+      queue_size: 1
+    inputs:
+      - id: component_parameters
+        label: Component parameters
+        type: object
+        description: 'Per-component parameter overrides for this deploy, as {component_name: {parameter_name: value}}. Left out, each component keeps its module-level values.'
+        default: {}
+        required: false
+      - id: extra_tags
+        label: Extra tags
+        type: keyvalue
+        description: Tags added to this deploy's image version, beside the module's tags.
+        default: {}
+        required: false
+      - id: publish
+        label: Publish
+        type: boolean
+        description: Includes this deploy's image version in latest, so VMs created from the image definition boot it. Off keeps it out.
+        default: false
+      - id: parent_image
+        label: Parent image
+        type: string
+        description: An image version or managed image resource ID to build this deploy on in place of the module's parent image, such as the previous release.
+        required: false
+    infrastructure:
+      azure_account_id: << module.input.azure_account_id >>
+      azure_subscription_id: << stack.output.azure_subscription_id >>
+      location: << stack.output.location >>
+      resource_group_name: << stack.output.resource_group_name >>
+      zone: << module.input.zone || nil >>
+      builder_identity_id: << stack.output.builder_identity_id >>
+      builder_identity_client_id: << stack.output.builder_identity_client_id >>
+      components: << stack.output.component_refs >>
+      parent_image: >-
+        << module.input.parent_image_source == "marketplace" ?
+        {"marketplace": {"publisher": module.input.parent_image_publisher, "offer": module.input.parent_image_offer, "sku": module.input.parent_image_sku, "version": module.input.parent_image_version}} :
+        {"id": module.input.parent_image} >>
+      vm_size: << module.input.vm_size >>
+      os_disk:
+        size_gb: << module.input.os_disk_size_gb >>
+        storage_account_type: << module.input.os_disk_storage_account_type >>
+      subnet_id: << stack.output.subnet_id >>
+      public_ip: << module.input.public_ip == true >>
+      image:
+        gallery_name: << stack.output.gallery_name >>
+        image_definition_name: << stack.output.image_definition_name >>
+        image_definition_id: << stack.output.image_definition_id >>
+        features: << stack.output.image_definition >>
+        tags: << stack.output.tags >>
+        target_regions: << module.input.target_regions || [] >>
+        replica_count: '<< module.input.replica_count != nil ? module.input.replica_count : 1 >>'
+        storage_account_type: '<< module.input.replica_storage_account_type || "Standard_LRS" >>'
+      retention:
+        published_image_count: << module.input.retention_published_image_count >>
+        private_image_count: << module.input.retention_private_image_count >>
+    definition:
+      name: << module.input.name >>
+      component_parameters: << deploy.input.component_parameters || {} >>
+      tags: << deploy.input.extra_tags || {} >>
+      publish: << deploy.input.publish >>
+      parent_image: << deploy.input.parent_image || nil >>
+  ui:
+    links:
+      - name: Image definition in Azure portal
+        href: https://portal.azure.com/#@/resource<< stack.output.image_definition_id >>/overview
+      - name: Builder and test VMs
+        href: https://portal.azure.com/#@/resource/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< stack.output.resource_group_name >>/overview
+  readme: |
+    Creates what Azure Compute Gallery images are built with, and releases a new image version with every deploy.
+
+    ## Overview
+
+    Use this module to turn a manual image bake into a repeatable release. Applying the module creates what every build shares: a resource group, an Azure Compute Gallery with one image definition, a builder managed identity, a storage account holding the component scripts, and the access the builds need. It creates no image version. The only way to make a new image version is a deploy.
+
+    Each deploy is one release. It:
+
+    1. Creates a builder VM from the parent image in your subnet with the builder identity attached, runs every component's build steps and then its validate steps through Run Command, deprovisions the Azure Linux agent, and deallocates and generalizes the VM.
+    2. Captures the VM as a new image version of the image definition (`az sig image-version create`), excluded from latest and replicated to the replica regions, and deletes the builder.
+    3. Creates a test VM from the new version and runs every component's test steps. A failure deletes the version and fails the deploy.
+    4. When Publish is on, includes the version in latest, so VMs created from the image definition boot it.
+    5. Retires older versions past the retention counts.
+
+    A redeploy or a rollback releases an earlier deploy's image version again without rebuilding it. Builder and test VMs, with their disks and network interfaces, are deleted when the deploy ends, whether it succeeded, failed, or was cancelled.
+
+    ## Use cases
+
+    | Scenario | Benefit |
+    | --- | --- |
+    | Golden images | Bake packages, agents, and hardening into an image so VMs boot ready to work. |
+    | Release images | Bake one application release per version and roll it out by updating a scale set's image reference. |
+    | Shared images | Let identities in other subscriptions or tenants create VMs from the images. |
+
+    ## Components and parameters
+
+    A component is a list of named steps in three phases. Build and validate steps run on the builder VM, every component's build steps before any validate step. Test steps run on a VM booted from the finished image version, so they check what the image carries and nothing else. Each step runs its bash commands in order with `set -euo pipefail` and stdin closed, and the phase stops at the first command that exits non-zero.
+
+    Declare the values that change between releases, such as a release version, under Parameters. A step reads one as an environment variable of the same name, `$ReleaseVersion`. Each deploy passes the parameter's value or its own override, and a parameter with neither takes its default.
+
+    The module writes each component into one bash script in the component storage account, named by a hash of its content. A changed component is a new script beside the old one, and the next deploy builds with it. Blob versioning keeps a removed script readable for Component retention (days), counted from when it was uploaded, so a build that started before the change still finishes. Run a script by hand with `bash <component>.sh build|validate|test` to debug it on a VM of your own.
+
+    The builder and test VMs download and run the scripts with Run Command, as the builder identity. Build on a parent image that ships the Azure Linux agent, as every Marketplace Linux image does, and keep it in the image if you want its test steps to run.
+
+    ## Deploying
+
+    Start a deploy from a pipeline with a `deploy` step, from the dashboard, or with `ravion deploy create`. A build commonly takes 15-45 minutes, longer with many replica regions.
+
+    ```yaml
+    - id: release_image
+      name: Release image
+      type: deploy
+      module_instance: << pipeline.variant.id >>.app-image
+      input:
+        component_parameters:
+          provision:
+            ReleaseVersion: << steps.build_app.output.version >>
+        extra_tags:
+          release: << steps.build_app.output.version >>
+        publish: true
+    ```
+
+    | Input | Default | What it does |
+    | --- | --- | --- |
+    | Component parameters | None | Parameter values for this deploy, as `{component: {parameter: value}}`. Each overrides the value the component sets here, key by key. |
+    | Parent image | None | An image version or managed image to build this deploy on in place of the module's parent image, such as the previous release. |
+    | Extra tags | None | Added to the image version as given, beside the module's tags. |
+    | Publish | Off | Includes the version in latest. Off keeps it out, so only a reference to the exact version boots it. |
+
+    ## Retention
+
+    Each deploy keeps the newest Published versions to keep (5 by default) in latest, and the next Unpublished versions to keep (10 by default) out of it. Older published versions are excluded from latest and get an end-of-life date, Azure's mark for deprecated versions. Versions past both counts are deleted. VMs already running from a deleted version keep running; scale sets that reference it can no longer scale out.
+
+    ## Sharing
+
+    The gallery is private. Image readers get Reader on the image definition, which is all an identity in another subscription or tenant needs to create VMs from its versions. A VM can boot a version only in the regions it is replicated to, so add the regions your VMs run in as replica regions.
+
+    ## Configuration
+
+    | Setting | Required | Default | Notes |
+    | --- | --- | --- | --- |
+    | Azure account and subscription | Yes | None | Subscription the builds run in and the gallery belongs to. |
+    | Region | Yes | None | Region of the gallery and the build VMs. |
+    | Name | Yes | Project, environment, and module given IDs | Prefix of every resource and VM name. |
+    | Parent image | Yes | `Canonical` / `ubuntu-24_04-lts` / `server` / `latest` | A Marketplace image, or one image version or managed image. |
+    | Components | Yes | None | Steps in run order. |
+    | VM generation, architecture, Trusted Launch, accelerated networking, NVMe | No | Gen 2, x64, Trusted Launch and accelerated networking supported | Features of the image definition. The parent image must support them. Changing one replaces the image definition, which Azure refuses while it has versions. |
+    | Replica regions, replicas, replica storage | No | Gallery region only, 1, Standard HDD | Where each version can boot VMs. |
+    | VM size, OS disk | Yes | `Standard_D4s_v5`, 30 GB Standard SSD | The OS disk size becomes the image's size. |
+    | Subnet, zone, public IP | Subnet yes | No zone, no public IP | Builds need outbound access to whatever the components download. |
+    | Builder roles and containers | No | None | What the components need to reach. |
+    | Published versions to keep | Yes | 5 | |
+    | Unpublished versions to keep | Yes | 10 | |
+
+    ## Design decisions
+
+    The builder identity can read its own components, and nothing else unless you grant it. A build cannot reach more than it was given.
+
+    Builds are driven through Run Command. No SSH key, open port, or agent beyond the Azure Linux agent is needed on the builder.
+
+    The module never deletes image versions on destroy, as VMs and other subscriptions may still use them. Azure refuses to delete the gallery while it holds versions: delete them first, then destroy the module.
+
+    ## Learn more
+
+    - [Azure Compute Gallery](https://learn.microsoft.com/azure/virtual-machines/azure-compute-gallery)
+    - [Create an image version from a VM](https://learn.microsoft.com/azure/virtual-machines/image-version)
+    - [Run Command for Linux VMs](https://learn.microsoft.com/azure/virtual-machines/linux/run-command-managed)
+    - [Share gallery resources](https://learn.microsoft.com/azure/virtual-machines/share-gallery)
+    - [Source module](https://github.com/ravionhq/modules/tree/$local.module_tag/compute/azure_image)
