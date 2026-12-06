@@ -19,11 +19,5 @@ terraform {
       # take_ownership on helm_release needs 3.1.0 or newer.
       version = ">= 3.1"
     }
-    # Reads the runner's Microsoft Entra token for the Kubernetes API from the
-    # VM's instance metadata service.
-    http = {
-      source  = "hashicorp/http"
-      version = ">= 3.4"
-    }
   }
 }

@@ -294,12 +294,19 @@ variable "node_pools" {
       effect = string
     })), [])
   }))
-  description = "Additional autoscaled user node pools, keyed by pool name (1-9 lowercase letters and numbers, starting with a letter). Spot pools get AKS's kubernetes.azure.com/scalesetpriority=spot:NoSchedule taint. A VM size or disk change rotates the pool through a temporary <name>tmp pool."
+  description = "Additional autoscaled user node pools, keyed by pool name (1-9 lowercase letters and numbers, starting with a letter and not ending in tmp). Spot pools get AKS's kubernetes.azure.com/scalesetpriority=spot:NoSchedule taint. A VM size or disk change rotates the pool through a temporary <name>tmp pool."
   default     = {}
 
   validation {
     condition     = alltrue([for key in keys(var.node_pools) : can(regex("^[a-z][a-z0-9]{0,8}$", key)) && key != "system"])
     error_message = "Node pool keys must be 1-9 lowercase letters and numbers, start with a letter, and must not be \"system\"."
+  }
+
+  # A rotation goes through <name>tmp, and the system pool through systemtmp, so
+  # a key ending in tmp could collide with a rotation pool of another key.
+  validation {
+    condition     = alltrue([for key in keys(var.node_pools) : !endswith(key, "tmp")])
+    error_message = "Node pool keys must not end with \"tmp\"; that suffix is reserved for the temporary pools that VM size and disk changes rotate through."
   }
 
   validation {

@@ -14,7 +14,21 @@ locals {
   aks_server_app_id = "6dae42f8-4368-4678-94ff-3960e28e3630"
 
   kube_config = data.azurerm_kubernetes_cluster.this.kube_config[0]
-  imds_token  = var.kubernetes_token_source == "imds" ? sensitive(jsondecode(data.http.kubernetes_token[0].response_body).access_token) : null
+
+  # Prints a Kubernetes ExecCredential with a Microsoft Entra token for the AKS
+  # server application ($1), issued by the instance metadata service to the
+  # managed identity $2. Helm runs it each time it connects, so an apply of a
+  # saved plan gets a fresh token instead of one fetched at plan time.
+  imds_token_script = <<-EOT
+    set -eu
+    response=$(curl -sSf --retry 3 -H Metadata:true "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=$1&client_id=$2")
+    token=$(printf '%s' "$response" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+    if [ -z "$token" ]; then
+      echo 'The instance metadata service returned no token. kubernetes_token_source = "imds" works only on an Azure VM whose managed identity runs Terraform; use "azurecli" with kubelogin elsewhere.' >&2
+      exit 1
+    fi
+    printf '{"apiVersion":"client.authentication.k8s.io/v1beta1","kind":"ExecCredential","status":{"token":"%s"}}\n' "$token"
+  EOT
 
   tenant_id = data.azurerm_client_config.current.tenant_id
 

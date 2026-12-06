@@ -91,7 +91,7 @@ Spot pools get AKS's `kubernetes.azure.com/scalesetpriority=spot:NoSchedule` tai
 | key_vault_secrets_provider_enabled | Install the AKS Key Vault Secrets Store CSI driver. | `bool` | `false` | no |
 | acr_ids | Container registries the nodes may pull from. | `list(string)` | `[]` | no |
 | system_node_pool | System pool: `vm_size`, `min_nodes`, `max_nodes`, `os_disk_size_gb`, `os_disk_type`, `only_critical_addons_enabled`. | `object` | 2-3 `Standard_D2s_v5` | no |
-| node_pools | Additional autoscaled pools keyed by a 1-9 character name. | `map(object)` | `{}` | no |
+| node_pools | Additional autoscaled pools keyed by a 1-9 character name; names ending in `tmp` are reserved for rotation. | `map(object)` | `{}` | no |
 | autoscaling_profile | `BALANCED` or `OPTIMIZE_UTILIZATION`. | `string` | `"BALANCED"` | no |
 | private_cluster_enabled | Private API server endpoint only. | `bool` | `false` | no |
 | api_server_authorized_ip_ranges | CIDR blocks allowed to reach the public endpoint. | `list(string)` | `[]` | no |

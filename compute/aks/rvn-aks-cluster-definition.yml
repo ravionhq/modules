@@ -331,7 +331,7 @@ module:
       key:
         label: Node pool name
         patterns:
-          - message: 1-9 lowercase letters and numbers, starting with a letter. "system" is reserved.
+          - message: 1-9 lowercase letters and numbers, starting with a letter. "system" and names ending in "tmp" are reserved.
             pattern: ^[a-z][a-z0-9]{0,8}$
         placeholder: batch
       label: Additional node pools
