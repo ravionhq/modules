@@ -20,6 +20,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `compute/`    | `ami`             | EC2 Image Builder build infrastructure for AMIs released by deploys: steps, document, or existing components with content-hashed names, a build instance role, and a build-region distribution configuration; each deploy builds the AMI, copies it to every region, tags it, publishes it when asked, and retires older images (includes `rvn-aws-ami` module definition) | Unreleased |
 | `compute/`    | `app_cluster`     | Where apps deployed with `ravion deploy` are served from, on an existing execution environment's sandbox pool: an internet-facing Network Load Balancer with a Ravion-managed wildcard domain and certificate, and custom wildcard domains, in front of a Ravion-run router, with the router's security group, IAM role and instance profile (includes `rvn-aws-app-cluster` module definition) | Unreleased |
 | `compute/`    | `autoscaling`     | AWS Auto Scaling groups with optional generated names for safe replacement | v1.0.0  |
+| `compute/`    | `azure_image`     | Azure Compute Gallery image builds released by deploys: a gallery and image definition, a builder managed identity, and a storage account of content-hashed component scripts; each deploy builds on a builder VM, tests the image version on a VM booted from it, publishes it to latest when asked, and retires older versions (includes `rvn-azure-image` module definition) | Unreleased |
 | `compute/`    | `ec2_service`     | Supervised EC2 workloads with opt-in replaceable Auto Scaling groups, configurable rolling deploys, ALB routing, and deployment-scoped CloudWatch logs | v1.0.0  |
 | `compute/`    | `ecs_cluster`     | AWS ECS clusters with Fargate/EC2 capacity, optional ALBs/NLBs, and ALB alarms enabled by default | v1.0.0  |
 | `compute/`    | `ecs_service`     | AWS ECS services with task definitions, task IAM policies, load balancing, auto scaling, and alarms enabled by default | v1.0.0  |
@@ -84,6 +85,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-aws-secret` | AWS Secret | v1.1.1 | `security/secret/` |
 | `rvn-aws-static` | Static Hosting | v1.10.0 | `hosting/static_site/` |
 | `rvn-azure-dns` | Azure DNS | v0.1.0 | `networking/azure_dns/` |
+| `rvn-azure-image` | Azure image | v0.1.0 | `compute/azure_image/` |
 | `rvn-azure-network` | Azure Virtual Network | v0.1.0 | `networking/azure_vnet/` |
 | `rvn-cloudfront` | CloudFront CDN | v1.9.0 | `cdn/cloudfront/` |
 | `rvn-ec2-service` | EC2 Service | v2.7.0 | `compute/ec2_service/` |

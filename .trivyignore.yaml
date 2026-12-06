@@ -52,3 +52,13 @@ misconfigurations:
     paths:
       - networking/azure_lb/network_security_rules.tf
     statement: Reusable module knob; public load balancer clients default to Internet and callers can narrow them.
+
+  # The Terraform runner uploads the component scripts over the blob data plane
+  # from wherever it runs, and builder VMs in any subnet the module is given
+  # download them, so a deny-by-default storage firewall would break applies or
+  # builds. The account allows no anonymous access, requires TLS 1.2, and its
+  # one container is private; the builder identity reads it through Entra ID.
+  - id: AZU-0012
+    paths:
+      - compute/azure_image/storage_account.tf
+    statement: Component scripts are uploaded by the Terraform runner and downloaded by build VMs from any subnet; the container is private and anonymous access is off.
