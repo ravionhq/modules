@@ -1095,6 +1095,12 @@ test_rvn_aks_web() {
     "$(q "${default}" "${dep} | .spec.template.spec.containers[0].image")"
   assert_eq "web: a ClusterIP Service is always rendered" \
     "test-release-rvn-aks-web" "$(q "${default}" "${svc} | .metadata.name")"
+  assert_eq "web: probes speak HTTP by default" \
+    "HTTP HTTP" "$(q "${default}" "${dep} | .spec.template.spec.containers[0] | [.livenessProbe.httpGet.scheme, .readinessProbe.httpGet.scheme] | join(\" \")")"
+  local https
+  https="$(render "${chart}" https --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set probes.scheme=HTTPS --set probes.startup.enabled=true)"
+  assert_eq "web: an application serving TLS gets HTTPS probes" \
+    "HTTPS HTTPS HTTPS" "$(q "${https}" "${dep} | .spec.template.spec.containers[0] | [.livenessProbe.httpGet.scheme, .readinessProbe.httpGet.scheme, .startupProbe.httpGet.scheme] | join(\" \")")"
   assert_eq "web: nothing load-balancer related renders by default" \
     "1 0 0 0" \
     "$(count "${default}" Service) $(count "${default}" Gateway) $(count "${default}" HTTPRoute) $(count "${default}" TargetGroupBinding)"

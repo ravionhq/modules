@@ -67,6 +67,9 @@ resources:
     memory: 512Mi
 
 probes:
+  # -- HTTP or HTTPS for every probe. Use HTTPS when the application serves TLS
+  # on its container port; the kubelet does not verify the certificate.
+  scheme: HTTP
   liveness:
     enabled: true
     path: /

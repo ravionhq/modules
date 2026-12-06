@@ -83,7 +83,7 @@ module:
     - id: load_balancer_port
       label: Load balancer port
       type: number
-      description: 443 makes the URL https; the application then terminates TLS itself.
+      description: 443 makes the URL https; the application then terminates TLS itself, and the health checks use HTTPS.
       collapsible: true
       max: 65535
       min: 1
@@ -418,6 +418,9 @@ module:
                 service:
                   port: << module.input.container_port >>
                 probes:
+                  # On port 443 the application terminates TLS itself, so the
+                  # probes speak HTTPS to the container port too.
+                  scheme: '<< module.input.load_balancer_port == 443 ? "HTTPS" : "HTTP" >>'
                   liveness:
                     enabled: << module.input.liveness_probe_enabled >>
                     path: '<< module.input.liveness_probe_path || module.input.health_check_path >>'

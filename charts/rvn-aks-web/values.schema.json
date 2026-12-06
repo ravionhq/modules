@@ -180,6 +180,14 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "scheme": {
+          "type": "string",
+          "enum": [
+            "HTTP",
+            "HTTPS"
+          ],
+          "description": "HTTP or HTTPS for every probe. Use HTTPS when the application serves TLS on its container port."
+        },
         "liveness": {
           "$ref": "#/definitions/probe"
         },
