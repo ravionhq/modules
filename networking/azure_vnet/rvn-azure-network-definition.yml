@@ -1,0 +1,570 @@
+definition:
+  type: rvn-azure-network
+  name: Azure Virtual Network
+  description: Production-ready Azure virtual network with public, private, and database subnets, a NAT gateway, private endpoints, and network security groups.
+release:
+  version: 0.1.0
+  description: Initial Azure virtual network with public, private, and database subnets, NAT gateway, private endpoint DNS zones, network security groups, peering, and flow logs.
+module:
+  outputs:
+    - id: azure_subscription_id
+      type: string
+      label: Subscription ID
+    - id: location
+      type: string
+      label: Region
+    - id: resource_group_name
+      type: string
+      label: Resource group
+    - id: vnet_id
+      type: string
+      label: Virtual network ID
+    - id: vnet_name
+      type: string
+      label: Virtual network name
+    - id: vnet_cidr
+      type: string
+      label: Address space
+    - id: private_subnet_id
+      type: string
+      label: Private subnet ID
+      description: For AKS nodes and VMs without public IP addresses.
+    - id: private_subnet_cidr
+      type: string
+      label: Private subnet range
+    - id: public_subnet_id
+      type: string
+      label: Public subnet ID
+    - id: database_subnet_id
+      type: string
+      label: Database subnet ID
+      description: Delegated to Azure Database flexible servers.
+    - id: private_endpoints_subnet_id
+      type: string
+      label: Private endpoints subnet ID
+    - id: subnet_ids
+      type: object
+      label: Subnet IDs by tier
+    - id: subnet_cidrs
+      type: object
+      label: Subnet ranges by tier
+    - id: network_security_group_names
+      type: object
+      label: NSG names by tier
+    - id: application_security_group_ids
+      type: object
+      label: Application security group IDs
+    - id: nat_gateway_id
+      type: string
+      label: NAT gateway ID
+    - id: nat_public_ip_addresses
+      type: string_array
+      label: NAT IP addresses
+    - id: private_dns_zone_ids
+      type: object
+      label: Private DNS zone IDs
+      description: Pass the zone of a service to its private endpoint.
+  inputs:
+    - $include: ../../partials/inputs/azure-account.yml
+    - $merge:
+        - ../../partials/inputs/azure-region.yml
+      description: A virtual network is regional. Create another network and peer it for another region.
+    - id: section_network
+      label: Virtual network
+      type: section
+    - default: <<project.given_id>>-<<environment.given_id>>
+      description: Network name and name prefix for every resource.
+      id: name
+      immutable: true
+      label: Name slug
+      patterns:
+        - message: 1-30 lowercase letters, numbers, and hyphens. Start with a letter and end with a letter or number.
+          pattern: ^[a-z]([a-z0-9-]{0,28}[a-z0-9])?$
+      required: true
+      type: string
+    - collapsible: true
+      description: Created by the module and deleted with it. Defaults to <name>-network.
+      id: resource_group_name
+      immutable: true
+      label: Resource group name
+      required: false
+      type: string
+    - default: 10.0.0.0/16
+      description: The private subnet takes a quarter, the other subnets a sixteenth each. /8 to /24.
+      id: vnet_cidr
+      immutable: true
+      label: Address space
+      required: false
+      type: string
+    - default: true
+      description: For VMs and load balancer backends with public IP addresses.
+      id: public_subnet_enabled
+      label: Public subnet
+      type: boolean
+    - default: true
+      description: Delegated to Azure Database flexible servers with private access.
+      id: database_subnet_enabled
+      label: Database subnet
+      type: boolean
+    - collapsible: true
+      default: postgresql
+      description: A subnet can be delegated to one service only.
+      id: database_subnet_delegation
+      label: Database subnet delegation
+      show_when:
+        database_subnet_enabled: true
+      type: string
+      values:
+        - label: PostgreSQL flexible server
+          value: postgresql
+        - label: MySQL flexible server
+          value: mysql
+        - label: None
+          value: none
+    - collapsible: true
+      default:
+        - Microsoft.Storage
+        - Microsoft.KeyVault
+      description: Keeps traffic from the public and private subnets to these services on the Azure backbone, and lets service firewalls allow the subnets.
+      id: subnet_service_endpoints
+      label: Service endpoints
+      required: false
+      type: string_array
+      values:
+        - label: Storage
+          value: Microsoft.Storage
+        - label: Key Vault
+          value: Microsoft.KeyVault
+        - label: Container Registry
+          value: Microsoft.ContainerRegistry
+        - label: SQL Database
+          value: Microsoft.Sql
+        - label: Service Bus
+          value: Microsoft.ServiceBus
+        - label: Event Hubs
+          value: Microsoft.EventHub
+        - label: Cosmos DB
+          value: Microsoft.AzureCosmosDB
+    - id: section_nat
+      label: NAT gateway
+      type: section
+    - default: true
+      description: Outbound internet for the public and private subnets, which have no default outbound access. Billed per hour and per GB processed.
+      id: nat_enabled
+      label: NAT gateway
+      type: boolean
+    - default: 1
+      description: Each address adds 64,512 SNAT ports. Partners can allowlist them.
+      id: nat_public_ip_count
+      label: Static NAT IP addresses
+      max: 16
+      min: 0
+      show_when:
+        nat_enabled: true
+      type: number
+    - add_button_label: Add public IP address
+      collapsible: true
+      description: |-
+        Existing Standard static public IP addresses, as resource IDs. Used instead of creating new ones.
+
+        Keeps NAT IP addresses stable when the network is recreated.
+      id: nat_public_ip_ids
+      label: Existing NAT IP addresses
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ips/providers/Microsoft.Network/publicIPAddresses/partner-ip
+      required: false
+      show_when:
+        nat_enabled: true
+      type: string_array
+    - collapsible: true
+      default: 4
+      description: Minutes an idle TCP connection keeps its NAT port.
+      id: nat_idle_timeout_minutes
+      label: NAT idle timeout
+      max: 120
+      min: 4
+      show_when:
+        nat_enabled: true
+      type: number
+    - collapsible: true
+      default: none
+      description: A NAT gateway lives in one zone. Pinning it to the zone of your workloads avoids cross-zone failure.
+      id: nat_zone
+      label: NAT gateway zone
+      show_when:
+        nat_enabled: true
+      type: string
+      values:
+        - label: No zone
+          value: none
+        - label: Zone 1
+          value: "1"
+        - label: Zone 2
+          value: "2"
+        - label: Zone 3
+          value: "3"
+    - id: section_private_endpoints
+      label: Private endpoints
+      type: section
+    - default: true
+      description: Creates a subnet for private endpoints and Private Link DNS zones linked to this network, so PaaS services get private IP addresses here.
+      id: private_endpoints_enabled
+      label: Private endpoints
+      type: boolean
+    - collapsible: true
+      default:
+        - privatelink.blob.core.windows.net
+        - privatelink.vaultcore.azure.net
+        - privatelink.azurecr.io
+        - privatelink.redis.cache.windows.net
+        - privatelink.postgres.database.azure.com
+      description: Private endpoints register their addresses in the zone of their service.
+      id: private_dns_zones
+      label: Private DNS zones
+      required: false
+      show_when:
+        private_endpoints_enabled: true
+      type: string_array
+      values:
+        - label: Blob Storage
+          value: privatelink.blob.core.windows.net
+        - label: File Storage
+          value: privatelink.file.core.windows.net
+        - label: Key Vault
+          value: privatelink.vaultcore.azure.net
+        - label: Container Registry
+          value: privatelink.azurecr.io
+        - label: Azure Cache for Redis
+          value: privatelink.redis.cache.windows.net
+        - label: PostgreSQL flexible server
+          value: privatelink.postgres.database.azure.com
+        - label: MySQL flexible server
+          value: privatelink.mysql.database.azure.com
+        - label: SQL Database
+          value: privatelink.database.windows.net
+        - label: Service Bus and Event Hubs
+          value: privatelink.servicebus.windows.net
+        - label: Cosmos DB
+          value: privatelink.documents.azure.com
+    - id: section_security
+      label: Network security
+      type: section
+    - add_button_label: Add group
+      description: Named groups of VM network interfaces that security rules can target, like GCP network tags.
+      id: application_security_groups
+      label: Application security groups
+      required: false
+      type: string_array
+    - description: Extra NSG rules for traffic no module opens. Azure already allows traffic within the network and from the Azure load balancer.
+      id: security_rules
+      item_inputs:
+        - default:
+            - public
+            - private
+          id: subnets
+          label: Subnets
+          required: true
+          type: string_array
+          values:
+            - label: Public
+              value: public
+            - label: Private
+              value: private
+            - label: Database
+              value: database
+            - label: Private endpoints
+              value: private-endpoints
+        - default: Inbound
+          id: direction
+          label: Direction
+          required: true
+          type: string
+          values:
+            - value: Inbound
+            - value: Outbound
+        - default: Allow
+          id: access
+          label: Access
+          required: true
+          type: string
+          values:
+            - value: Allow
+            - value: Deny
+        - description: Lower numbers take precedence. 100-4096, unique per direction.
+          id: priority
+          label: Priority
+          max: 4096
+          min: 100
+          required: true
+          type: number
+        - default: Tcp
+          id: protocol
+          label: Protocol
+          required: true
+          type: string
+          values:
+            - label: TCP
+              value: Tcp
+            - label: UDP
+              value: Udp
+            - label: ICMP
+              value: Icmp
+            - label: ESP
+              value: Esp
+            - label: AH
+              value: Ah
+            - label: All protocols
+              value: "*"
+        - add_button_label: Add port
+          description: Destination ports or ranges such as 443 or 8000-8100. Empty means all ports.
+          id: ports
+          label: Ports
+          required: false
+          show_when:
+            protocol:
+              - Tcp
+              - Udp
+          type: string_array
+        - add_button_label: Add source
+          description: Address ranges or service tags such as Internet. Empty with no source groups matches any source.
+          id: source_address_prefixes
+          label: Source addresses
+          placeholder: 203.0.113.0/24
+          required: false
+          type: string_array
+        - add_button_label: Add source group
+          collapsible: true
+          description: Use instead of source addresses, not together.
+          id: source_application_security_groups
+          label: Source application security groups
+          required: false
+          type: string_array
+        - add_button_label: Add destination
+          description: Empty with no destination groups matches any address in the subnet.
+          id: destination_address_prefixes
+          label: Destination addresses
+          required: false
+          type: string_array
+        - add_button_label: Add destination group
+          description: Use instead of destination addresses, not together.
+          id: destination_application_security_groups
+          label: Destination application security groups
+          required: false
+          type: string_array
+      item_label: Security rule
+      key:
+        label: Rule name
+      label: Security rules
+      required: false
+      type: object_map
+    - id: section_soc2
+      label: SOC 2
+      type: section
+    - default: false
+      description: Records network flow metadata through Network Watcher in a storage account. Needs Network Watcher in the region, which Azure enables by default.
+      id: flow_logs_enabled
+      label: Flow logs
+      type: boolean
+    - collapsible: true
+      default: 90
+      description: 0 keeps logs forever.
+      id: flow_logs_retention_days
+      label: Flow log retention days
+      max: 365
+      min: 0
+      show_when:
+        flow_logs_enabled: true
+      type: number
+    - collapsible: true
+      description: Existing storage account in the same region, as a resource ID. Empty creates one.
+      id: flow_logs_storage_account_id
+      label: Flow log storage account
+      required: false
+      show_when:
+        flow_logs_enabled: true
+      type: string
+    - id: section_peering
+      label: Virtual network peering
+      type: section
+    - description: The peer network must create the matching peering back to this network before traffic flows.
+      id: vnet_peerings
+      item_inputs:
+        - description: Virtual network resource ID.
+          id: remote_virtual_network_id
+          label: Peer network
+          placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/hub/providers/Microsoft.Network/virtualNetworks/hub
+          required: true
+          type: string
+        - collapsible: true
+          default: false
+          id: allow_forwarded_traffic
+          label: Allow forwarded traffic
+          type: boolean
+        - collapsible: true
+          default: false
+          id: allow_gateway_transit
+          label: Allow gateway transit
+          type: boolean
+        - collapsible: true
+          default: false
+          id: use_remote_gateways
+          label: Use remote gateways
+          type: boolean
+      item_label: Peering
+      key:
+        label: Peering name
+      label: Peerings
+      required: false
+      type: object_map
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: networking/azure_vnet
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        application_security_groups: << module.input.application_security_groups || [] >>
+        azure_subscription_id: << module.input.azure_subscription_id >>
+        database_subnet_delegation: '<< module.input.database_subnet_delegation || "postgresql" >>'
+        database_subnet_enabled: << module.input.database_subnet_enabled >>
+        flow_logs_enabled: << module.input.flow_logs_enabled == true >>
+        flow_logs_retention_days: '<< module.input.flow_logs_retention_days != nil ? module.input.flow_logs_retention_days : 90 >>'
+        flow_logs_storage_account_id: << module.input.flow_logs_storage_account_id || nil >>
+        location: << module.input.azure_region >>
+        name: << module.input.name >>
+        nat_enabled: << module.input.nat_enabled >>
+        nat_idle_timeout_minutes: '<< module.input.nat_idle_timeout_minutes != nil ? module.input.nat_idle_timeout_minutes : 4 >>'
+        nat_public_ip_count: '<< module.input.nat_public_ip_count != nil ? module.input.nat_public_ip_count : 1 >>'
+        nat_public_ip_ids: << module.input.nat_public_ip_ids || [] >>
+        nat_zones: '<< module.input.nat_zone && module.input.nat_zone != "none" ? [module.input.nat_zone] : [] >>'
+        private_dns_zones: << module.input.private_dns_zones ?? [] >>
+        private_endpoints_enabled: << module.input.private_endpoints_enabled >>
+        public_subnet_enabled: << module.input.public_subnet_enabled >>
+        resource_group_name: << module.input.resource_group_name || nil >>
+        security_rules: << module.input.security_rules || {} >>
+        subnet_service_endpoints: << module.input.subnet_service_endpoints ?? [] >>
+        tags:
+          $include: ../../partials/stack/ravion-tags.yml
+        vnet_cidr: << module.input.vnet_cidr >>
+        vnet_peerings: << module.input.vnet_peerings || {} >>
+  ui:
+    links:
+      - name: Virtual network in Azure portal
+        href: https://portal.azure.com/#@/resource<< stack.output.vnet_id >>/overview
+      - name: Resource group in Azure portal
+        href: https://portal.azure.com/#@/resource/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< stack.output.resource_group_name >>/overview
+  readme: |
+    Production-ready Azure virtual network with public, private, and database subnets, a NAT gateway, private endpoints, and network security groups.
+
+    ## Overview
+
+    A virtual network (VNet) is the foundational networking layer for your Azure workloads. This module creates a VNet with one subnet per tier, outbound internet through a NAT gateway, private access to PaaS services through private endpoints, and a network security group (NSG) on every subnet.
+
+    The module provides:
+
+    - **Subnet tiers** carved automatically from one address space: private (AKS nodes and VMs), public, database (delegated to Azure Database flexible servers), and private endpoints
+    - **NAT gateway** with static public IP addresses for outbound internet access
+    - **Private endpoints** subnet and Private Link DNS zones linked to the network, so Storage, Key Vault, Container Registry, Redis, and databases get private IP addresses
+    - **Service endpoints** on the public and private subnets
+    - **Network security groups** on every subnet, with extra rules and application security groups
+    - **Flow logs** through Network Watcher for network auditing and SOC 2
+    - **Virtual network peering** to other VNets
+
+    Every resource lives in a resource group the module creates and deletes with the network.
+
+    Terraform source: [ravionhq/modules/networking/azure_vnet](https://github.com/ravionhq/modules/tree/$local.module_tag/networking/azure_vnet)
+
+    ## Use cases
+
+    | Scenario | The network helps by... |
+    | --- | --- |
+    | Running production workloads | Keeping VMs and AKS nodes off public IPs, with a NAT gateway for outbound traffic |
+    | Deploying AKS clusters | Providing a large private subnet with a NAT gateway for the cluster's outbound traffic |
+    | Connecting to Azure Database for PostgreSQL or MySQL | Delegating a database subnet for flexible servers with private access |
+    | Reaching PaaS services privately | Creating a private endpoints subnet and the Private Link DNS zones |
+    | Partner IP allowlisting | Using static NAT IP addresses, optionally created outside this module |
+    | SOC 2 compliance | Enabling flow logs for network traffic auditing |
+
+    ## Address plan
+
+    The address space (default `10.0.0.0/16`) is split into 16 blocks. The private subnet takes the first four, because AKS nodes and VMs live there; the other subnets take one block each, and blocks 7 to 15 stay free for later subnets such as Application Gateway or Bastion. With the default:
+
+    | Subnet | Range |
+    | --- | --- |
+    | Private | `10.0.0.0/18` |
+    | Public | `10.0.64.0/20` |
+    | Database | `10.0.80.0/20` |
+    | Private endpoints | `10.0.96.0/20` |
+
+    Azure subnets span every availability zone of the region, so one subnet per tier replaces the public and private subnet pairs per availability zone on AWS. Use Azure CNI Overlay for AKS: pod addresses then come from a range outside the VNet, so no secondary ranges are needed.
+
+    ## NAT gateway
+
+    Subnets have no default outbound access. The NAT gateway serves the public and private subnets; database and private endpoint subnets hold managed services that do not need it. Each static public IP address adds 64,512 SNAT ports, and partners can allowlist them. To keep NAT IP addresses even if you recreate the network, create Standard static public IP addresses outside this module and list them in Existing NAT IP addresses.
+
+    A NAT gateway lives in one availability zone, or in no particular zone. The NAT gateway is billed per hour and per GB processed.
+
+    ## Private endpoints
+
+    A private endpoint gives a PaaS resource a private IP address in the private endpoints subnet. Clients keep using the service's public name, which resolves to the private address through the matching Private Link DNS zone linked to this network. Pass the zone ID from the Private DNS zone IDs output to the private endpoint's DNS zone group. Each zone costs about $0.50 per month.
+
+    Azure Database flexible servers with private access do not use private endpoints: they run in the delegated database subnet and use their own private DNS zone.
+
+    ## Network security
+
+    Each subnet has its own NSG. Azure's default rules allow traffic within the virtual network and from the Azure load balancer, and deny other inbound traffic. Workload modules add the rules they need to their subnet's NSG, named in the NSG names output.
+
+    Use Security rules for traffic no module opens. Each rule goes into the NSG of every subnet it lists. Application security groups are named groups of VM network interfaces: VM modules join their interfaces to a group, and rules target it instead of address ranges.
+
+    ## Configuration
+
+    | Field | Required | Default | Description |
+    | --- | --- | --- | --- |
+    | Azure account | Yes | None | Ravion Azure account the Terraform runner uses |
+    | Subscription ID | Yes | None | Subscription of the connected Azure account |
+    | Region | Yes | None | Region of the network |
+    | Name slug | Yes | `{project}-{env}` | Network name and resource name prefix (1-30 characters) |
+    | Resource group name | No | `<name>-network` | Resource group the module creates |
+    | Address space | No | `10.0.0.0/16` | Range every subnet comes from |
+    | Public subnet | No | `true` | Subnet for resources with public IP addresses |
+    | Database subnet | No | `true` | Subnet for Azure Database flexible servers |
+    | Database subnet delegation | No | PostgreSQL | PostgreSQL, MySQL, or none |
+    | Service endpoints | No | Storage, Key Vault | Service endpoints on the public and private subnets |
+    | NAT gateway | No | `true` | Outbound internet for the public and private subnets |
+    | Static NAT IP addresses | No | `1` | Public IP addresses the module creates |
+    | Existing NAT IP addresses | No | None | Public IP addresses created elsewhere |
+    | NAT idle timeout | No | `4` | Minutes |
+    | NAT gateway zone | No | No zone | Availability zone of the NAT gateway |
+    | Private endpoints | No | `true` | Private endpoints subnet and DNS zones |
+    | Private DNS zones | No | Blob, Key Vault, Container Registry, Redis, PostgreSQL | Private Link zones linked to the network |
+    | Application security groups | No | None | Groups of VM interfaces rules can target |
+    | Security rules | No | None | Extra NSG rules |
+    | Flow logs | No | `false` | Virtual network flow logs |
+    | Flow log retention days | No | `90` | 0 keeps logs forever |
+    | Flow log storage account | No | Created | Existing storage account for flow logs |
+    | Peerings | No | None | Virtual network peerings |
+    | Tags | No | Standard Ravion tags | Tags on every resource |
+
+    ## Virtual network peering
+
+    Each peering connects this network to another VNet, in this subscription or another. Traffic flows only after the peer network creates the matching peering back to this network; this module cannot manage the peer side. Allow gateway transit on a hub network with a VPN gateway, and use remote gateways on its spokes.
+
+    ## SOC 2 compliance
+
+    **Flow logs** record source and destination addresses, ports, protocols, and byte and packet counts for the whole virtual network. Network Watcher writes them to a storage account, which the module creates unless you name one. Flow logs need Network Watcher in the region; Azure enables it when the first virtual network of a subscription is created in a region, unless the subscription opted out.
+
+    ## Design decisions
+
+    - **One resource group per network:** Destroying the module removes everything it created.
+    - **No default outbound access:** Subnets reach the internet only through the NAT gateway or a public IP address, as Azure recommends.
+    - **Name and address space are immutable:** Changing them replaces the network and everything in it.
+    - **Regional:** A virtual network lives in one region. Create a network per region and peer them.
+
+    ## Learn more
+
+    - [Azure Virtual Network](https://learn.microsoft.com/azure/virtual-network/virtual-networks-overview)
+    - [NAT gateway](https://learn.microsoft.com/azure/nat-gateway/nat-overview)
+    - [Private endpoints](https://learn.microsoft.com/azure/private-link/private-endpoint-overview)
+    - [Network security groups](https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview)
+    - [Virtual network flow logs](https://learn.microsoft.com/azure/network-watcher/vnet-flow-logs-overview)

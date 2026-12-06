@@ -1,0 +1,257 @@
+definition:
+  type: rvn-azure-dns
+  name: Azure DNS
+  description: Manage Azure DNS public zones, Azure Private DNS zones, and DNS records.
+release:
+  version: 0.1.0
+  description: Initial Azure DNS module with public and private zones, virtual network links, records, and alias records for Azure resources.
+module:
+  outputs:
+    - id: resource_group_name
+      type: string
+      label: Resource group
+    - id: zone_id
+      type: string
+      label: Zone ID
+    - id: zone_name
+      type: string
+      label: Zone name
+    - id: dns_name
+      type: string
+      label: DNS name
+      description: The zone's domain, with a trailing dot.
+    - id: name_servers
+      type: string_array
+      label: Name servers
+      description: Delegate to these from the registrar or parent zone.
+    - id: record_fqdns
+      type: object
+      label: Record names
+  inputs:
+    - $include: ../../partials/inputs/azure-account.yml
+    - $merge:
+        - ../../partials/inputs/azure-region.yml
+      description: DNS zones are global. The region holds the zone's resource group.
+    - id: section_zone
+      label: DNS zone
+      type: section
+    - default: true
+      description: Turn off to manage records in a zone that already exists in this subscription.
+      id: zone_creation_enabled
+      immutable: true
+      label: Create DNS zone
+      type: boolean
+    - id: dns_name
+      immutable: true
+      label: Domain name
+      patterns:
+        - message: Invalid domain name, for example example.com.
+          pattern: ^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)*[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.?$
+      placeholder: example.com
+      required: true
+      type: string
+    - description: Resource group of the existing zone.
+      id: zone_resource_group_name
+      immutable: true
+      label: Zone resource group
+      required: true
+      show_when:
+        zone_creation_enabled: false
+      type: string
+    - collapsible: true
+      description: Created by the module and deleted with it. Defaults to the domain with dots replaced by hyphens, plus -dns.
+      id: resource_group_name
+      immutable: true
+      label: Resource group name
+      required: false
+      show_when:
+        zone_creation_enabled: true
+      type: string
+    - default: false
+      description: An Azure Private DNS zone, resolvable only from linked virtual networks.
+      id: private_zone_enabled
+      immutable: true
+      label: Private zone
+      type: boolean
+    - add_button_label: Add network
+      description: Virtual network resource IDs, such as the Virtual network ID output of an Azure Virtual Network module.
+      id: private_zone_virtual_network_ids
+      label: Virtual networks
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/acme-prod-network/providers/Microsoft.Network/virtualNetworks/acme-prod
+      required: true
+      show_when:
+        zone_creation_enabled: true
+        private_zone_enabled: true
+      type: string_array
+    - collapsible: true
+      default: false
+      description: Registers the VMs of the linked networks in the zone. A network can auto-register in one private zone only.
+      id: private_zone_registration_enabled
+      label: Auto-registration
+      show_when:
+        zone_creation_enabled: true
+        private_zone_enabled: true
+      type: boolean
+    - id: section_records
+      label: DNS records
+      type: section
+    - description: Private zones support A, AAAA, CNAME, MX, PTR, SRV, and TXT.
+      id: records
+      item_inputs:
+        - id: type
+          label: Record type
+          required: true
+          type: string
+          values:
+            - value: A
+            - value: AAAA
+            - value: CNAME
+            - value: MX
+            - value: TXT
+            - value: CAA
+            - value: NS
+            - value: PTR
+            - value: SRV
+        - description: "@ for the zone apex, a name relative to the zone (app), or a fully qualified name."
+          id: name
+          label: Record name
+          placeholder: www
+          required: true
+          type: string
+        - add_button_label: Add value
+          description: Zone file syntax, such as 10 mx.example.com. for MX or 10 5 443 host.example.com. for SRV. CNAME takes one value.
+          id: values
+          label: Record values
+          required: false
+          type: string_array
+        - collapsible: true
+          description: Public A, AAAA, and CNAME only. Aliases a public IP address, Front Door, or Traffic Manager profile instead of listing values.
+          id: target_resource_id
+          label: Alias target resource ID
+          required: false
+          show_when:
+            type:
+              - A
+              - AAAA
+              - CNAME
+          type: string
+        - collapsible: true
+          default: 300
+          description: Seconds. Lower values update faster but increase query volume.
+          id: ttl
+          label: TTL
+          min: 0
+          type: number
+      item_label: Record
+      item_title:
+        fallback: Record
+        template: "{type} {name}"
+      label: Records
+      required: false
+      type: object_array
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: networking/azure_dns
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        azure_subscription_id: << module.input.azure_subscription_id >>
+        dns_name: << module.input.dns_name >>
+        location: << module.input.azure_region >>
+        private_zone_enabled: << module.input.private_zone_enabled == true >>
+        private_zone_registration_enabled: << module.input.private_zone_registration_enabled == true >>
+        private_zone_virtual_network_ids: << module.input.private_zone_virtual_network_ids || [] >>
+        records: >-
+          << map(module.input.records ?? [], ({"name": #.name, "type": #.type, "ttl": (#.ttl ?? 300),
+          "values": (#.target_resource_id ? [] : (#.values ?? [])),
+          "target_resource_id": (#.target_resource_id ? #.target_resource_id : nil)})) >>
+        resource_group_name: << module.input.resource_group_name || nil >>
+        tags:
+          $include: ../../partials/stack/ravion-tags.yml
+        zone_creation_enabled: << module.input.zone_creation_enabled >>
+        zone_resource_group_name: << module.input.zone_resource_group_name || nil >>
+  ui:
+    links:
+      - name: Zone in Azure portal
+        href: https://portal.azure.com/#@/resource<< stack.output.zone_id >>/overview
+  readme: |
+    Manage Azure DNS public zones, Azure Private DNS zones, and DNS records.
+
+    ## Overview
+
+    Use this module to create an Azure DNS public zone or an Azure Private DNS zone, or to manage DNS records in a zone that already exists. It is the Azure counterpart of a Route 53 hosted zone or a Cloud DNS managed zone.
+
+    A created zone lives in a resource group the module creates and deletes with it.
+
+    Terraform source: [ravionhq/modules/networking/azure_dns](https://github.com/ravionhq/modules/tree/$local.module_tag/networking/azure_dns)
+
+    ## Use cases
+
+    | Scenario | Benefit |
+    | --- | --- |
+    | Public domain hosting | Create a zone and delegate to its name servers from your registrar. |
+    | Application DNS | Create A, AAAA, CNAME, TXT, MX, and other records for apps and load balancers. |
+    | Existing zone | Manage records in a zone that already exists in the subscription. |
+    | Private service discovery | Create a private zone resolvable only from chosen virtual networks. |
+    | Load balancer addresses | Alias a public IP address so the record follows it. |
+
+    ## Zone mode
+
+    Create DNS zone creates a new public or private zone for Domain name. A public zone returns four Azure name servers in the Name servers output; delegate to them from your registrar or parent zone. A private zone needs at least one virtual network, such as the Virtual network ID output of an Azure Virtual Network module, and has no name servers to delegate to.
+
+    Turn Create DNS zone off to manage records in an existing zone. Azure names zones after their domain, so give the domain and the zone's resource group.
+
+    ## DNS records
+
+    Each record has a type, a name, and values. Names can be `@` for the zone apex, a name relative to the zone (`app`), or a fully qualified name. A record whose fully qualified name is outside the zone fails the plan. Each name and type pair can appear once; list several values in one record instead.
+
+    Values use zone file syntax:
+
+    | Type | Value |
+    | --- | --- |
+    | A, AAAA | An IP address |
+    | CNAME, NS, PTR | A host name (CNAME takes one) |
+    | MX | `10 mx.example.com.` (preference, host) |
+    | SRV | `10 5 443 host.example.com.` (priority, weight, port, target) |
+    | CAA | `0 issue "letsencrypt.org"` (flags, tag, value) |
+    | TXT | The text, quoted or not |
+
+    Public A, AAAA, and CNAME records can alias an Azure resource instead: set Alias target resource ID to a public IP address, Front Door endpoint, or Traffic Manager profile, and the record follows its address. Alias records also work at the zone apex.
+
+    Azure DNS has no weighted or geolocation routing in DNS zones; use Traffic Manager for that and alias the record to the profile.
+
+    ## Configuration
+
+    | Setting | Required | Default | Notes |
+    | --- | --- | --- | --- |
+    | Azure account | Yes | None | Ravion Azure account the Terraform runner uses. |
+    | Subscription ID | Yes | None | Subscription that owns the zone. |
+    | Region | Yes | None | Region of the zone's resource group. Zones are global. |
+    | Create DNS zone | No | true | Creates a new zone instead of using an existing one. |
+    | Domain name | Yes | None | Domain the zone serves. |
+    | Zone resource group | When Create DNS zone is off | None | Resource group of the existing zone. |
+    | Resource group name | No | `<domain>-dns` | Resource group the module creates. |
+    | Private zone | No | false | Creates or uses a private zone. |
+    | Virtual networks | For created private zones | None | Networks that can resolve the private zone. |
+    | Auto-registration | No | false | Registers VMs of the linked networks. |
+    | Records | No | None | Record sets to create. |
+    | Tags | No | Standard Ravion tags | Tags on the zone and records. |
+    | Terraform execution environment | No | None | Optional runner environment override. |
+    | Advanced Terraform variables | No | Empty object | Escape hatch for one-off overrides. |
+
+    ## Design decisions
+
+    Zone identity inputs are immutable because changing them creates a different zone. Records and tags stay editable.
+
+    Azure DNS has no built-in query logging or DNSSEC signing toggle in Terraform, so this module offers neither. Use Azure Monitor diagnostic settings on the zone for metrics.
+
+    ## Learn more
+
+    - [Azure DNS overview](https://learn.microsoft.com/azure/dns/dns-overview)
+    - [Azure Private DNS](https://learn.microsoft.com/azure/dns/private-dns-overview)
+    - [Alias records](https://learn.microsoft.com/azure/dns/dns-alias)
+    - [Delegate a domain to Azure DNS](https://learn.microsoft.com/azure/dns/dns-delegate-domain-azure-dns)
+    - [Source module](https://github.com/ravionhq/modules/tree/$local.module_tag/networking/azure_dns)

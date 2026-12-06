@@ -1,0 +1,20 @@
+- id: section_azure
+  label: Azure subscription & region
+  type: section
+- description: Terraform runs as this connection's runner managed identity.
+  id: azure_account_id
+  immutable: true
+  label: Azure account
+  required: true
+  type: string
+  values: $values:ravion/azure_accounts
+- description: Subscription connected as the Azure account above.
+  id: azure_subscription_id
+  immutable: true
+  label: Subscription ID
+  patterns:
+    - message: A subscription ID is a GUID, such as 00000000-0000-0000-0000-000000000000.
+      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+  placeholder: 00000000-0000-0000-0000-000000000000
+  required: true
+  type: string
