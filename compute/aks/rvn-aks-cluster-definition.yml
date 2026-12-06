@@ -39,6 +39,17 @@ module:
           pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
       placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks
       type: string
+    - add_button_label: Add subnet
+      collapsible: true
+      description: Other subnets of the virtual network where workloads may put a private load balancer. The control plane identity gets Network Contributor on each.
+      id: internal_load_balancer_subnet_ids
+      label: Private load balancer subnets
+      patterns:
+        - message: A subnet resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb
+      required: false
+      type: string_array
     - collapsible: true
       default: loadBalancer
       description: Nodes never get public IPs. User-assigned NAT gateway and user-defined routing need a node subnet with that routing in place.
@@ -494,6 +505,7 @@ module:
         resource_group_creation_enabled: '<< module.input.resource_group_creation_enabled != nil ? module.input.resource_group_creation_enabled : true >>'
         zones: << module.input.zones || [] >>
         vnet_subnet_id: << module.input.vnet_subnet_id >>
+        internal_load_balancer_subnet_ids: << module.input.internal_load_balancer_subnet_ids || [] >>
         outbound_type: << module.input.outbound_type || "loadBalancer" >>
         pod_cidr: << module.input.pod_cidr >>
         service_cidr: << module.input.service_cidr >>

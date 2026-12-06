@@ -217,3 +217,25 @@ run "pool_names_ending_in_tmp_are_reserved_for_rotation" {
 
   expect_failures = [var.node_pools]
 }
+
+run "internal_load_balancer_subnets_are_granted_once_per_cluster" {
+  command = plan
+
+  variables {
+    vnet_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    internal_load_balancer_subnet_ids = [
+      "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb",
+      "/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/AKS-NODES",
+    ]
+  }
+
+  assert {
+    condition     = keys(azurerm_role_assignment.control_plane_load_balancer_subnet) == ["/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/network/providers/microsoft.network/virtualnetworks/main/subnets/ilb"]
+    error_message = "Each extra subnet gets one grant; the node subnet, in any case, already has one."
+  }
+
+  assert {
+    condition     = one(values(azurerm_role_assignment.control_plane_load_balancer_subnet)).role_definition_name == "Network Contributor"
+    error_message = "AKS needs Network Contributor on the subnet to create a frontend there."
+  }
+}

@@ -49,6 +49,7 @@ The identity running Terraform needs Contributor on the subscription (or the res
 | Role | To | On | When |
 |------|----|----|------|
 | Network Contributor | Control plane identity | `vnet_subnet_id` | A custom subnet is used |
+| Network Contributor | Control plane identity | each `internal_load_balancer_subnet_ids` entry | Workloads put private load balancers outside the node subnet |
 | Key Vault Crypto User | Control plane identity | `secrets_key_vault_id` | KMS Secrets encryption is on |
 | AcrPull | Kubelet identity | Each of `acr_ids` | Registries are listed |
 | Azure Kubernetes Service RBAC Cluster Admin | Identity running Terraform | The cluster | `runner_cluster_admin_enabled` (default) |
@@ -77,6 +78,7 @@ Spot pools get AKS's `kubernetes.azure.com/scalesetpriority=spot:NoSchedule` tai
 | zones | Availability zones for nodes. Empty for no zone redundancy. | `list(string)` | `[]` | no |
 | tags | Tags merged over `ManagedBy` and `Module`. | `map(string)` | `{}` | no |
 | vnet_subnet_id | Existing subnet for nodes. Null lets AKS create a VNet. | `string` | `null` | no |
+| internal_load_balancer_subnet_ids | Other subnets for private load balancer frontends; the control plane identity gets Network Contributor on each, once per cluster. | `list(string)` | `[]` | no |
 | pod_cidr | Overlay pod CIDR. Null uses `10.244.0.0/16`. | `string` | `null` | no |
 | service_cidr | Service CIDR, set with `dns_service_ip`. | `string` | `null` | no |
 | dns_service_ip | Cluster DNS Service IP inside `service_cidr`. | `string` | `null` | no |
@@ -117,6 +119,7 @@ Spot pools get AKS's `kubernetes.azure.com/scalesetpriority=spot:NoSchedule` tai
 | private_fqdn | Private API server FQDN, or null for a public cluster. |
 | private_cluster_enabled | Whether the API server is private only. |
 | oidc_issuer_url | OIDC issuer URL for federated identity credentials. |
+| internal_load_balancer_subnet_ids | Subnets besides the node subnet where private load balancer frontends may go. |
 | node_resource_group | Resource group AKS manages for nodes. |
 | control_plane_identity_id | Resource ID of the control plane identity. |
 | control_plane_identity_principal_id | Object ID of the control plane identity. |
