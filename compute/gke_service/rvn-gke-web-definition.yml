@@ -406,7 +406,7 @@ module:
     - $include: ../../partials/inputs/gke-workload-builder-inputs.yml
     - $include: ../../partials/inputs/misc-section.yml
     - $include: ../../partials/inputs/tags.yml
-    - $include: ../../partials/inputs/terraform-settings-gcp.yml
+    - $include: ../../partials/inputs/terraform-settings-gcp-common.yml
   stack:
     $template: ../../partials/templates/opentofu-stack-gcp.yml
     with:
