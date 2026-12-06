@@ -1,0 +1,275 @@
+global: true
+definition:
+  type: rvn-aks-addons
+  name: AKS Add-ons
+  description: Selectable add-ons for an existing AKS cluster.
+release:
+  version: 0.1.0
+  description: Install cert-manager, KEDA, and the External Secrets Operator with Azure Key Vault access through Workload Identity on an AKS cluster.
+module:
+  inputs:
+    - id: cluster
+      immutable: true
+      label: AKS cluster
+      mapped_inputs:
+        - id: section_azure
+          label: Azure subscription & region
+          type: section
+        - default: << ref.input.azure_account_id >>
+          id: azure_account_id
+          immutable: true
+          label: Azure account
+          type: string
+          values: $values:ravion/azure_accounts
+        - default: << ref.stack.output.azure_subscription_id >>
+          id: azure_subscription_id
+          immutable: true
+          label: Subscription ID
+          placeholder: 00000000-0000-0000-0000-000000000000
+          required: true
+          type: string
+        - default: << ref.input.azure_region >>
+          id: azure_region
+          immutable: true
+          label: Region
+          type: string
+          values: $values:azure/regions
+        - id: section_cluster
+          label: Cluster details
+          type: section
+        - default: << ref.stack.output.cluster_name >>
+          id: cluster_name
+          immutable: true
+          label: AKS cluster name
+          placeholder: my-aks-cluster
+          required: true
+          type: string
+        - default: << ref.stack.output.resource_group_name >>
+          id: resource_group_name
+          immutable: true
+          label: Resource group
+          placeholder: my-aks-rg
+          required: true
+          type: string
+        - collapsible: true
+          default: << ref.stack.output.system_node_labels >>
+          description: Add-on pods prefer nodes with these labels.
+          id: system_node_labels
+          label: System node labels
+          type: keyvalue
+      required: true
+      type: $ref:rvn-aks-cluster
+    - id: section_placement
+      label: Placement
+      type: section
+    - collapsible: true
+      default: true
+      description: Keep add-on pods off Spot nodes, prefer the system node pool, and tolerate CriticalAddonsOnly. Turn off only to supply your own affinity in Helm values.
+      id: addon_placement_enabled
+      label: Add-on placement
+      type: boolean
+    - id: section_keda
+      label: Event-driven autoscaling
+      type: section
+    - default: false
+      description: Install the event-driven autoscaler; each workload still needs a scaling trigger. Don't combine with the AKS-managed KEDA add-on.
+      id: keda_enabled
+      label: KEDA
+      type: boolean
+    - collapsible: true
+      default: keda
+      id: keda_namespace
+      label: KEDA namespace
+      show_when:
+        keda_enabled: true
+      type: string
+    - collapsible: true
+      default: 2.20.2
+      id: keda_chart_version
+      label: KEDA chart version
+      show_when:
+        keda_enabled: true
+      type: string
+    - id: section_cert_manager
+      label: Certificates
+      type: section
+    - default: false
+      description: For TLS that ends inside the cluster, such as an ingress controller or mTLS. Define Issuers and Certificates with your workloads.
+      id: cert_manager_enabled
+      label: cert-manager
+      type: boolean
+    - collapsible: true
+      default: cert-manager
+      id: cert_manager_namespace
+      label: cert-manager namespace
+      show_when:
+        cert_manager_enabled: true
+      type: string
+    - collapsible: true
+      default: v1.21.2
+      id: cert_manager_chart_version
+      label: cert-manager chart version
+      show_when:
+        cert_manager_enabled: true
+      type: string
+    - description: Makes referenced Key Vault secrets available as Kubernetes Secrets without sending their values through Ravion.
+      id: section_external_secrets
+      label: External secrets
+      type: section
+    - default: false
+      id: eso_enabled
+      label: External Secrets Operator
+      type: boolean
+    - description: Vault in the cluster's subscription that the operator reads. It must use Azure RBAC authorization.
+      id: eso_key_vault_id
+      label: Key Vault ID
+      patterns:
+        - message: A Key Vault resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.KeyVault/vaults/<name>.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Kk][Ee][Yy][Vv][Aa][Uu][Ll][Tt]/[Vv][Aa][Uu][Ll][Tt][Ss]/[^/]+$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/secrets/providers/Microsoft.KeyVault/vaults/my-vault
+      required: true
+      show_when:
+        eso_enabled: true
+      type: string
+    - add_button_label: Add namespace
+      description: Namespaces whose ExternalSecrets may use the shared store. Any pod in them can read every secret the operator can.
+      id: eso_allowed_namespaces
+      label: Allowed namespaces
+      placeholder: my-namespace
+      required: true
+      show_when:
+        eso_enabled: true
+        eso_cluster_secret_store_creation_enabled: true
+      type: string_array
+    - add_button_label: Add secret
+      collapsible: true
+      description: Empty allows every secret in the vault.
+      id: eso_secret_names
+      label: Readable secrets
+      placeholder: db-password
+      show_when:
+        eso_enabled: true
+      type: string_array
+    - collapsible: true
+      default: true
+      description: Turn off to create your own SecretStores.
+      id: eso_cluster_secret_store_creation_enabled
+      label: Shared Key Vault store
+      show_when:
+        eso_enabled: true
+      type: boolean
+    - collapsible: true
+      default: ravion-azure
+      id: eso_cluster_secret_store_name
+      label: Store name
+      show_when:
+        eso_enabled: true
+        eso_cluster_secret_store_creation_enabled: true
+      type: string
+    - collapsible: true
+      description: External Secrets Helm chart version without a leading v, for example 2.11.0.
+      id: eso_chart_version
+      label: Chart version
+      placeholder: 2.11.0
+      show_when:
+        eso_enabled: true
+      type: string
+    - collapsible: true
+      description: Created if missing.
+      id: eso_namespace
+      label: Operator namespace
+      placeholder: external-secrets
+      show_when:
+        eso_enabled: true
+      type: string
+    - $include: ../../../partials/inputs/misc-section.yml
+    - $include: ../../../partials/inputs/tags.yml
+    - $include: ../../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: compute/aks/addons
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        cluster_name: << module.input.cluster_name >>
+        resource_group_name: << module.input.resource_group_name >>
+        azure_subscription_id: << module.input.azure_subscription_id >>
+        system_node_labels: << module.input.system_node_labels || {} >>
+        addon_placement_enabled: '<< module.input.addon_placement_enabled != nil ? module.input.addon_placement_enabled : true >>'
+        keda_enabled: << module.input.keda_enabled == true >>
+        keda_namespace: '<< module.input.keda_enabled == true && module.input.keda_namespace != nil ? module.input.keda_namespace : "keda" >>'
+        keda_chart_version: '<< module.input.keda_enabled == true && module.input.keda_chart_version != nil ? module.input.keda_chart_version : "2.20.2" >>'
+        cert_manager_enabled: << module.input.cert_manager_enabled == true >>
+        cert_manager_namespace: '<< module.input.cert_manager_enabled == true && module.input.cert_manager_namespace != nil ? module.input.cert_manager_namespace : "cert-manager" >>'
+        cert_manager_chart_version: '<< module.input.cert_manager_enabled == true && module.input.cert_manager_chart_version != nil ? module.input.cert_manager_chart_version : "v1.21.2" >>'
+        eso_enabled: << module.input.eso_enabled == true >>
+        eso_key_vault_id: '<< module.input.eso_enabled == true ? module.input.eso_key_vault_id : nil >>'
+        eso_allowed_namespaces: << module.input.eso_allowed_namespaces || [] >>
+        eso_secret_names: << module.input.eso_secret_names || [] >>
+        eso_cluster_secret_store_creation_enabled: '<< module.input.eso_cluster_secret_store_creation_enabled != nil ? module.input.eso_cluster_secret_store_creation_enabled : true >>'
+        eso_cluster_secret_store_name: << module.input.eso_cluster_secret_store_name || "ravion-azure" >>
+        eso_chart_version: << module.input.eso_chart_version || "2.11.0" >>
+        eso_namespace: << module.input.eso_namespace || "external-secrets" >>
+        tags:
+          $include: ../stack/ravion-tags.yml
+  ui:
+    links: |-
+      <<
+      (module.input.cluster_name ? [{"name":"AKS workloads","href":"https://portal.azure.com/#resource/subscriptions/" + module.input.azure_subscription_id + "/resourceGroups/" + module.input.resource_group_name + "/providers/Microsoft.ContainerService/managedClusters/" + module.input.cluster_name + "/workloads"}] : [])
+      >>
+  readme: |-
+    Selectable add-ons for an existing AKS cluster, each toggled independently.
+
+    ## Overview
+
+    AKS already runs much of what the EKS Add-ons module installs: load balancer integration for Services, the Azure Disk and Azure Files CSI drivers with default StorageClasses, the cluster autoscaler, and Container Insights. This module adds the controllers AKS doesn't install by default:
+
+    | Add-on | Default | What it installs |
+    | --- | --- | --- |
+    | **KEDA** | Off | Operator, external metrics API server, admission webhooks, and CRDs from the official KEDA chart; workload triggers are separate |
+    | **cert-manager** | Off | Controller, webhook, CA injector, and CRDs from the official Jetstack chart; Issuers and Certificates are separate |
+    | **External Secrets Operator** | Off | The `external-secrets` chart, a per-cluster managed identity federated with the controller's service account and granted Key Vault Secrets User, and a shared `ravion-azure` ClusterSecretStore |
+
+    Terraform source: [ravionhq/modules/compute/aks/addons](https://github.com/ravionhq/modules/tree/$local.module_tag/compute/aks/addons)
+
+    ## Cluster connectivity
+
+    The cluster accepts only Microsoft Entra ID tokens. The Terraform runner gets one for its own managed identity from the Azure instance metadata service, and the **AKS cluster** module's **Runner cluster admin** setting authorizes it, so no kubeconfig or static credential is involved. For a private cluster, or one with **Authorized IP ranges**, run this module in an execution environment that can reach the API server.
+
+    ## External secrets
+
+    The operator's Kubernetes service account is federated with a managed identity created for this cluster: Microsoft Entra ID accepts only tokens from this cluster's OIDC issuer for that service account, so no client secret exists. The identity gets **Key Vault Secrets User** on the vault, or only on the secrets in **Readable secrets**. The vault must use Azure RBAC authorization, not access policies. To read other vaults, grant the identity (output `eso_identity_principal_id`) access and add your own SecretStores.
+
+    The shared `ravion-azure` ClusterSecretStore is limited to **Allowed namespaces**: any pod in an allowed namespace can read every secret the operator can, so the store is not created without them. Reference a secret from an ExternalSecret in one of those namespaces:
+
+    ```yaml
+    apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata:
+      name: db
+    spec:
+      secretStoreRef:
+        kind: ClusterSecretStore
+        name: ravion-azure
+      target:
+        name: db
+      data:
+        - secretKey: password
+          remoteRef:
+            key: db-password
+    ```
+
+    ## Placement
+
+    Add-on controllers are what the cluster needs to recover, so by default each one requires a node that is not Spot, prefers the system node pool (`role=system`), and tolerates `CriticalAddonsOnly`. Turn **Add-on placement** off before supplying your own affinity in Helm values.
+
+    ## Permissions the runner needs
+
+    Turning on the External Secrets Operator creates a managed identity, a federated credential, and role assignments on the Key Vault, so the runner's managed identity needs Contributor on the cluster's resource group and permission to create role assignments on the vault, for example **Role Based Access Control Administrator**.
+
+    ## Learn more
+
+    - [KEDA](https://keda.sh/docs/) - Event-driven autoscaling
+    - [cert-manager](https://cert-manager.io/docs/) - Certificate management for Kubernetes
+    - [External Secrets Operator: Azure Key Vault](https://external-secrets.io/latest/provider/azure-key-vault/) - Provider reference
+    - [Workload Identity on AKS](https://learn.microsoft.com/azure/aks/workload-identity-overview) - Entra tokens for pods

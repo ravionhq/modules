@@ -1,0 +1,5 @@
+apiVersion: v2
+name: external-secrets-resources
+description: Ravion Azure Key Vault ClusterSecretStore for the External Secrets Operator, installed by the compute/aks/addons stack.
+type: application
+version: 0.1.0

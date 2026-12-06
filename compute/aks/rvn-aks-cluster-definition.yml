@@ -1,0 +1,639 @@
+global: true
+definition:
+  type: rvn-aks-cluster
+  name: AKS Cluster
+  description: Production-ready Azure Kubernetes Service cluster with Microsoft Entra ID authentication, Workload Identity, Azure CNI Overlay, and autoscaled system, On-demand, and Spot node pools. Extend with the AKS Add-ons module (cert-manager, KEDA, External Secrets).
+release:
+  version: 0.1.0
+  description: Create an AKS cluster in a connected Azure subscription, with Workload Identity, Microsoft Entra ID and Azure RBAC access, autoscaled node pools, and Container Insights logging.
+module:
+  inputs:
+    - $include: ../../partials/inputs/azure-account.yml
+    - $include: ../../partials/inputs/azure-region.yml
+    - default: <<project.given_id>>-<<environment.given_id>>-aks
+      description: Holds the cluster, its control plane identity, and its log workspace. AKS keeps nodes in a separate resource group it manages.
+      id: resource_group_name
+      immutable: true
+      label: Resource group
+      patterns:
+        - message: 1-90 letters, numbers, underscores, hyphens, periods, or parentheses. Must not end with a period.
+          pattern: ^[-\w\.\(\)]{0,89}[-\w\(\)]$
+      required: true
+      type: string
+    - collapsible: true
+      default: true
+      description: Turn off to use an existing resource group with this name.
+      id: resource_group_creation_enabled
+      immutable: true
+      label: Create resource group
+      type: boolean
+    - id: section_network
+      label: Network
+      type: section
+    - description: Existing subnet for nodes. Leave blank to let AKS create a VNet. The control plane identity gets Network Contributor on the subnet.
+      id: vnet_subnet_id
+      immutable: true
+      label: Node subnet ID
+      patterns:
+        - message: A subnet resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks
+      type: string
+    - add_button_label: Add subnet
+      collapsible: true
+      description: Other subnets of the virtual network where workloads may put a private load balancer. The control plane identity gets Network Contributor on each.
+      id: internal_load_balancer_subnet_ids
+      label: Private load balancer subnets
+      patterns:
+        - message: A subnet resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>.
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb
+      required: false
+      type: string_array
+    - collapsible: true
+      default: loadBalancer
+      description: Nodes never get public IPs. User-assigned NAT gateway and user-defined routing need a node subnet with that routing in place.
+      id: outbound_type
+      immutable: true
+      label: Outbound type
+      type: string
+      values:
+        - label: Load balancer
+          value: loadBalancer
+        - label: Managed NAT gateway
+          value: managedNATGateway
+        - label: User-assigned NAT gateway
+          value: userAssignedNATGateway
+        - label: User-defined routing
+          value: userDefinedRouting
+    - collapsible: true
+      description: Overlay range pods get IPs from. Must not overlap the VNet or networks it routes to. Leave blank for 10.244.0.0/16.
+      id: pod_cidr
+      immutable: true
+      label: Pod CIDR
+      placeholder: 10.244.0.0/16
+      type: string
+    - collapsible: true
+      description: Leave blank for 10.0.0.0/16. Set together with the DNS service IP.
+      id: service_cidr
+      immutable: true
+      label: Service CIDR
+      placeholder: 10.0.0.0/16
+      type: string
+    - collapsible: true
+      description: Must be inside the Service CIDR. Leave blank for 10.0.0.10.
+      id: dns_service_ip
+      immutable: true
+      label: DNS service IP
+      placeholder: 10.0.0.10
+      type: string
+    - collapsible: true
+      default: true
+      description: eBPF networking that enforces Kubernetes NetworkPolicy. When off, no network policy engine is installed.
+      id: cilium_dataplane_enabled
+      label: Azure CNI powered by Cilium
+      type: boolean
+    - id: section_cluster
+      label: AKS cluster
+      type: section
+    - default: <<project.given_id>>-<<environment.given_id>>
+      description: Also the API server's DNS prefix.
+      id: name
+      immutable: true
+      label: AKS cluster name
+      patterns:
+        - message: 1-40 lowercase letters, numbers, and hyphens. Start with a letter and end with a letter or number.
+          pattern: ^[a-z]([-a-z0-9]{0,38}[a-z0-9])?$
+      required: true
+      type: string
+    - default: Standard
+      description: Standard adds the API server uptime SLA; Free has none.
+      id: sku_tier
+      label: Pricing tier
+      required: true
+      type: string
+      values:
+        - label: Free
+          value: Free
+        - label: Standard
+          value: Standard
+        - label: Premium
+          value: Premium
+    - default: stable
+      description: How AKS upgrades Kubernetes. Stable follows the latest patch of the previous minor version.
+      id: automatic_upgrade_channel
+      label: Upgrade channel
+      required: true
+      type: string
+      values:
+        - label: Stable
+          value: stable
+        - label: Rapid
+          value: rapid
+        - label: Patch
+          value: patch
+        - label: Node image only
+          value: node-image
+        - label: None
+          value: none
+    - collapsible: true
+      description: Leave blank for the AKS default. Only with the Patch, Node image only, or None channel.
+      id: kubernetes_version
+      label: Kubernetes version
+      patterns:
+        - message: A version such as 1.34 or 1.34.1.
+          pattern: ^[0-9]+\.[0-9]+(\.[0-9]+)?$
+      placeholder: "1.34"
+      type: string
+    - add_button_label: Add zone
+      collapsible: true
+      description: Spread nodes across these availability zones. Leave empty in regions without zones.
+      id: zones
+      immutable: true
+      label: Availability zones
+      type: string_array
+      values:
+        - label: Zone 1
+          value: "1"
+        - label: Zone 2
+          value: "2"
+        - label: Zone 3
+          value: "3"
+    - collapsible: true
+      default: false
+      description: Limit automatic Kubernetes and node image upgrades to a weekly window.
+      id: maintenance_window_enabled
+      label: Maintenance window
+      type: boolean
+    - collapsible: true
+      default: Sunday
+      id: maintenance_window_day
+      label: Maintenance day
+      show_when:
+        maintenance_window_enabled: true
+      type: string
+      values:
+        - label: Monday
+          value: Monday
+        - label: Tuesday
+          value: Tuesday
+        - label: Wednesday
+          value: Wednesday
+        - label: Thursday
+          value: Thursday
+        - label: Friday
+          value: Friday
+        - label: Saturday
+          value: Saturday
+        - label: Sunday
+          value: Sunday
+    - collapsible: true
+      default: "00:00"
+      description: 24-hour time in UTC.
+      id: maintenance_window_start_time
+      label: Maintenance start time
+      patterns:
+        - message: HH:mm in 24-hour time, such as 02:00.
+          pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+      show_when:
+        maintenance_window_enabled: true
+      type: string
+    - collapsible: true
+      default: 4
+      id: maintenance_window_duration_hours
+      label: Maintenance duration (hours)
+      max: 24
+      min: 4
+      show_when:
+        maintenance_window_enabled: true
+      type: number
+    - collapsible: true
+      description: Versioned Key Vault key for KMS encryption of Kubernetes Secrets. Leave blank for Azure's platform encryption at rest.
+      id: secrets_key_vault_key_id
+      label: Secrets encryption key
+      placeholder: https://my-vault.vault.azure.net/keys/aks-secrets/0123456789abcdef0123456789abcdef
+      type: string
+    - collapsible: true
+      description: Key Vault holding the encryption key. It must use Azure RBAC; the control plane identity gets Key Vault Crypto User on it.
+      id: secrets_key_vault_id
+      label: Secrets encryption key vault ID
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/security/providers/Microsoft.KeyVault/vaults/my-vault
+      type: string
+    - collapsible: true
+      default: false
+      description: Mounts Key Vault secrets into pods as files through the Secrets Store CSI driver.
+      id: key_vault_secrets_provider_enabled
+      label: Key Vault secrets provider
+      type: boolean
+    - description: Always-on On-demand nodes for cluster add-ons such as CoreDNS and the AKS Add-ons controllers, and for applications unless you add node pools. Node counts are totals across zones.
+      id: section_capacity
+      label: Default capacity
+      type: section
+    - collapsible: true
+      default: Standard_D2s_v5
+      id: system_node_vm_size
+      label: VM size
+      placeholder: Standard_D2s_v5
+      required: true
+      type: string
+    - collapsible: true
+      default: 2
+      description: Two keeps the cluster add-ons highly available.
+      id: system_node_min_nodes
+      label: Minimum nodes
+      min: 1
+      type: number
+    - collapsible: true
+      default: 3
+      description: The cluster autoscaler grows the pool up to this when its pods don't fit.
+      id: system_node_max_nodes
+      label: Maximum nodes
+      min: 1
+      type: number
+    - collapsible: true
+      description: Leave blank for the AKS default for the VM size.
+      id: system_node_disk_size
+      label: OS disk size (GB)
+      min: 30
+      placeholder: "128"
+      type: number
+    - collapsible: true
+      default: false
+      description: Taint the pool CriticalAddonsOnly so only add-ons run on it. Add a node pool for applications first.
+      id: system_node_only_critical_addons_enabled
+      label: Reserve for add-ons
+      type: boolean
+    - default: {}
+      description: Autoscaled On-demand or Spot pools for workloads that need a specific VM size or separate capacity. A VM size change rotates the pool through a temporary one.
+      id: node_pools
+      item_inputs:
+        - default: ON_DEMAND
+          description: Spot is lower cost, but Azure can evict nodes at any time. Spot nodes are tainted, so pods need a toleration.
+          id: capacity_type
+          label: Capacity type
+          required: true
+          type: string
+          values:
+            - label: On-demand
+              value: ON_DEMAND
+            - label: Spot
+              value: SPOT
+        - default: Standard_D4s_v5
+          id: vm_size
+          label: VM size
+          placeholder: Standard_D4s_v5
+          required: true
+          type: string
+        - default: 0
+          description: Zero lets the pool scale down to nothing when idle.
+          id: min_nodes
+          label: Minimum nodes
+          min: 0
+          required: true
+          type: number
+        - default: 3
+          id: max_nodes
+          label: Maximum nodes
+          min: 1
+          required: true
+          type: number
+        - collapsible: true
+          description: Leave blank for the AKS default for the VM size.
+          id: os_disk_size_gb
+          label: OS disk size (GB)
+          min: 30
+          type: number
+        - collapsible: true
+          default: {}
+          id: labels
+          label: Node labels
+          type: keyvalue
+        - collapsible: true
+          default: []
+          id: taints
+          item_inputs:
+            - id: key
+              label: Key
+              required: true
+              type: string
+            - id: value
+              label: Value
+              type: string
+            - id: effect
+              label: Effect
+              required: true
+              type: string
+              values:
+                - label: No schedule
+                  value: NoSchedule
+                - label: Prefer no schedule
+                  value: PreferNoSchedule
+                - label: No execute
+                  value: NoExecute
+          item_label: Taint
+          item_title:
+            fallback: Taint
+            template: "{key}"
+          label: Taints
+          type: object_array
+      item_label: Node pool
+      item_title:
+        template: "{key}"
+      key:
+        label: Node pool name
+        patterns:
+          - message: 1-9 lowercase letters and numbers, starting with a letter. "system" and names ending in "tmp" are reserved.
+            pattern: ^[a-z][a-z0-9]{0,8}$
+        placeholder: batch
+      label: Additional node pools
+      required: false
+      type: object_map
+    - collapsible: true
+      default: BALANCED
+      description: Optimize utilization removes underused nodes sooner, at the cost of more pod rescheduling.
+      id: autoscaling_profile
+      label: Autoscaling profile
+      type: string
+      values:
+        - label: Balanced
+          value: BALANCED
+        - label: Optimize utilization
+          value: OPTIMIZE_UTILIZATION
+    - add_button_label: Add registry
+      collapsible: true
+      description: Nodes get AcrPull on these container registries.
+      id: acr_ids
+      label: Container registries
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/registry/providers/Microsoft.ContainerRegistry/registries/myregistry
+      type: string_array
+    - id: section_endpoint
+      label: API endpoint
+      type: section
+    - collapsible: true
+      default: false
+      description: Only a private endpoint in the VNet. Ravion pipelines, including AKS Add-ons, then need an execution environment that reaches it. Changing it replaces the cluster.
+      id: private_cluster_enabled
+      immutable: true
+      label: Private cluster
+      type: boolean
+    - add_button_label: Add CIDR block
+      collapsible: true
+      description: IPv4 ranges allowed to reach the public endpoint, including the runners' egress addresses. Empty allows any address; every request still needs Microsoft Entra ID sign-in.
+      id: api_server_authorized_ip_ranges
+      label: Authorized IP ranges
+      placeholder: 203.0.113.0/24
+      show_when:
+        private_cluster_enabled: false
+      type: string_array
+    - id: section_cluster_access
+      label: Access
+      type: section
+    - collapsible: true
+      default: true
+      description: Lets Ravion pipelines such as AKS Add-ons manage Kubernetes objects. Turn off only if you grant the runner identity access yourself.
+      id: runner_cluster_admin_enabled
+      label: Runner cluster admin
+      type: boolean
+    - collapsible: true
+      default: {}
+      description: Microsoft Entra ID users, groups, or service principals granted an AKS role on this cluster only.
+      id: access_members
+      item_inputs:
+        - description: Object ID of the user, group, or service principal.
+          id: principal_id
+          label: Principal object ID
+          patterns:
+            - message: An object ID is a GUID, such as 00000000-0000-0000-0000-000000000000.
+              pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+          placeholder: 00000000-0000-0000-0000-000000000000
+          required: true
+          type: string
+        - default: Azure Kubernetes Service RBAC Writer
+          id: role
+          label: Role
+          required: true
+          type: string
+          values:
+            - label: AKS RBAC Reader
+              value: Azure Kubernetes Service RBAC Reader
+            - label: AKS RBAC Writer
+              value: Azure Kubernetes Service RBAC Writer
+            - label: AKS RBAC Admin
+              value: Azure Kubernetes Service RBAC Admin
+            - label: AKS RBAC Cluster Admin
+              value: Azure Kubernetes Service RBAC Cluster Admin
+      item_label: Access member
+      item_title:
+        template: "{key}"
+      key:
+        label: Member key
+        patterns:
+          - message: Lowercase letters, numbers, and hyphens only.
+            pattern: ^[a-z0-9-]+$
+        placeholder: platform-admins
+      label: Access members
+      required: false
+      type: object_map
+    - id: section_observability
+      label: Observability
+      type: section
+    - default: true
+      description: Container Insights logs and the control plane categories below, sent to Log Analytics and billed per GB ingested.
+      id: logging_enabled
+      label: Logging
+      type: boolean
+    - collapsible: true
+      description: Leave blank to create a workspace for the cluster.
+      id: log_analytics_workspace_id
+      label: Log Analytics workspace ID
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/logs/providers/Microsoft.OperationalInsights/workspaces/main
+      show_when:
+        logging_enabled: true
+      type: string
+    - collapsible: true
+      default: 30
+      description: Applies to the workspace this module creates.
+      id: log_retention_days
+      label: Log retention (days)
+      max: 730
+      min: 30
+      show_when:
+        logging_enabled: true
+      type: number
+    - add_button_label: Add category
+      collapsible: true
+      default:
+        - kube-audit-admin
+        - cluster-autoscaler
+        - guard
+      description: Remove all entries to send no control plane logs.
+      id: control_plane_log_categories
+      label: Control plane logs
+      show_when:
+        logging_enabled: true
+      type: string_array
+      values:
+        - label: API server
+          value: kube-apiserver
+        - label: Audit
+          value: kube-audit
+        - label: Audit (writes only)
+          value: kube-audit-admin
+        - label: Controller manager
+          value: kube-controller-manager
+        - label: Scheduler
+          value: kube-scheduler
+        - label: Cluster autoscaler
+          value: cluster-autoscaler
+        - label: Cloud controller manager
+          value: cloud-controller-manager
+        - label: Entra ID authentication (guard)
+          value: guard
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: compute/aks
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        name: << module.input.name >>
+        azure_subscription_id: << module.input.azure_subscription_id >>
+        location: << module.input.azure_region >>
+        resource_group_name: << module.input.resource_group_name >>
+        resource_group_creation_enabled: '<< module.input.resource_group_creation_enabled != nil ? module.input.resource_group_creation_enabled : true >>'
+        zones: << module.input.zones || [] >>
+        vnet_subnet_id: << module.input.vnet_subnet_id >>
+        internal_load_balancer_subnet_ids: << module.input.internal_load_balancer_subnet_ids || [] >>
+        outbound_type: << module.input.outbound_type || "loadBalancer" >>
+        pod_cidr: << module.input.pod_cidr >>
+        service_cidr: << module.input.service_cidr >>
+        dns_service_ip: << module.input.dns_service_ip >>
+        cilium_dataplane_enabled: '<< module.input.cilium_dataplane_enabled != nil ? module.input.cilium_dataplane_enabled : true >>'
+        sku_tier: << module.input.sku_tier >>
+        automatic_upgrade_channel: << module.input.automatic_upgrade_channel >>
+        kubernetes_version: << module.input.kubernetes_version >>
+        maintenance_window: '<< module.input.maintenance_window_enabled == true ? {"day_of_week": module.input.maintenance_window_day || "Sunday", "start_time": module.input.maintenance_window_start_time || "00:00", "duration_hours": module.input.maintenance_window_duration_hours != nil ? module.input.maintenance_window_duration_hours : 4} : nil >>'
+        secrets_key_vault_key_id: << module.input.secrets_key_vault_key_id >>
+        secrets_key_vault_id: << module.input.secrets_key_vault_id >>
+        key_vault_secrets_provider_enabled: << module.input.key_vault_secrets_provider_enabled == true >>
+        system_node_pool:
+          vm_size: << module.input.system_node_vm_size >>
+          min_nodes: << module.input.system_node_min_nodes >>
+          max_nodes: << module.input.system_node_max_nodes >>
+          os_disk_size_gb: << module.input.system_node_disk_size >>
+          only_critical_addons_enabled: << module.input.system_node_only_critical_addons_enabled == true >>
+        node_pools: << module.input.node_pools || {} >>
+        autoscaling_profile: << module.input.autoscaling_profile || "BALANCED" >>
+        acr_ids: << module.input.acr_ids || [] >>
+        private_cluster_enabled: << module.input.private_cluster_enabled == true >>
+        api_server_authorized_ip_ranges: '<< module.input.private_cluster_enabled == true ? [] : (module.input.api_server_authorized_ip_ranges || []) >>'
+        runner_cluster_admin_enabled: '<< module.input.runner_cluster_admin_enabled != nil ? module.input.runner_cluster_admin_enabled : true >>'
+        access_members: << module.input.access_members || {} >>
+        logging_enabled: '<< module.input.logging_enabled != nil ? module.input.logging_enabled : true >>'
+        log_analytics_workspace_id: << module.input.log_analytics_workspace_id >>
+        log_retention_days: '<< module.input.log_retention_days != nil ? module.input.log_retention_days : 30 >>'
+        control_plane_log_categories: << module.input.control_plane_log_categories || [] >>
+        tags:
+          $include: ../stack/ravion-tags.yml
+  ui:
+    links: |-
+      <<
+      (stack.output.cluster_id ? [{"name":"Azure portal","href":"https://portal.azure.com/#resource" + stack.output.cluster_id + "/overview"}] : [])
+      >>
+  readme: |-
+    Production-ready Azure Kubernetes Service (AKS) cluster with Microsoft Entra ID authentication, Workload Identity, Azure CNI Overlay, and autoscaled node pools. Extend with the **AKS Add-ons** module (cert-manager, KEDA, External Secrets).
+
+    ## Overview
+
+    This module creates an AKS cluster in a connected Azure subscription and everything a working cluster needs:
+
+    1. **Resource group** - for the cluster, its control plane identity, and its log workspace (or an existing one)
+    2. **Control plane identity** - a user-assigned managed identity, granted Network Contributor on a custom node subnet and Key Vault Crypto User on a KMS key vault when you use them
+    3. **Cluster** - Azure CNI Overlay with Cilium, nodes without public IPs, the OIDC issuer and Workload Identity, Microsoft Entra ID authentication with Azure RBAC and local accounts disabled, and automatic upgrades
+    4. **Node pools** - an autoscaled system pool and any On-demand or Spot pools
+    5. **Access** - AKS RBAC roles on this cluster for the Ravion runner and any access members
+    6. **Logs** - Container Insights and control plane logs in Log Analytics
+
+    It talks only to Azure APIs, so it provisions in a single apply. Add cert-manager, KEDA, or the External Secrets Operator with the separate **AKS Add-ons** module.
+
+    Terraform source: [ravionhq/modules/compute/aks](https://github.com/ravionhq/modules/tree/$local.module_tag/compute/aks)
+
+    ## Use cases
+
+    | Scenario | AKS cluster helps by... |
+    | --- | --- |
+    | Running Kubernetes workloads on Azure | Providing a managed control plane and ready-to-use nodes |
+    | Lower-cost batch work | Adding Spot node pools that scale to zero |
+    | Calling Azure APIs from pods | Federating Kubernetes service accounts with managed identities through Workload Identity |
+    | Meeting security requirements | Entra ID sign-in for every API request, Azure RBAC per cluster, NetworkPolicy, and nodes without public IPs |
+
+    ## Compute
+
+    ### Default capacity
+
+    Every cluster gets an On-demand system node pool for cluster components such as CoreDNS and the AKS Add-ons controllers. It defaults to 2-3 `Standard_D2s_v5` nodes, labelled `role=system`, which AKS Add-ons pods prefer. The cluster autoscaler keeps it within the bounds. Applications can also run on it until you turn on **Reserve for add-ons**, which taints it `CriticalAddonsOnly`; add a node pool for applications first.
+
+    ### Additional node pools
+
+    Add autoscaled pools for application workloads through the **Additional node pools** form. Each pool chooses On-demand or Spot capacity, a VM size, node bounds, disk size, labels, and taints. Spot nodes are deleted on eviction, and AKS taints them `kubernetes.azure.com/scalesetpriority=spot:NoSchedule`, so only pods that tolerate it land there. A VM size or disk change rotates the pool through a temporary `<name>tmp` pool instead of deleting it first.
+
+    Node pools use the **Availability zones** you pick. Without zones, nodes are spread across fault domains only.
+
+    ## Networking
+
+    Pods get IPs from a private overlay range, so they don't consume VNet addresses. Without a **Node subnet ID**, AKS creates a VNet for the cluster; pick an existing subnet to reach other resources in your network. Nodes have no public IPs and reach the internet through the cluster load balancer, or through a NAT gateway or your own routing with **Outbound type**.
+
+    Azure CNI powered by Cilium (on by default) enforces Kubernetes NetworkPolicy.
+
+    ## Cluster access
+
+    Local accounts are disabled, so every Kubernetes API request is signed in with Microsoft Entra ID and authorized with Azure RBAC role assignments scoped to this cluster. The API server is public by default so Ravion pipelines, including the AKS Add-ons module, reach it without a network path into the VNet; limit it with **Authorized IP ranges**, or make it private and run those pipelines in an execution environment inside the VNet.
+
+    **Runner cluster admin** (on by default) gives the Ravion runner's managed identity AKS RBAC Cluster Admin on this cluster. **Access members** get the AKS RBAC role you choose plus the Cluster User role, which lets them download a kubeconfig; they sign in with `kubelogin`. Each grant is scoped to this cluster and removed with it.
+
+    ### Permissions the runner needs
+
+    Besides Contributor on the subscription, the runner's managed identity needs to create role assignments, for example **Role Based Access Control Administrator** (or User Access Administrator) on the subscription or resource groups involved: this module grants roles on the cluster, a custom subnet, a KMS key vault, and container registries. Without it, turn off **Runner cluster admin**, leave those inputs and **Access members** empty, and grant access yourself.
+
+    ## Security
+
+    - **Entra ID only**: local accounts are disabled; every request needs an Entra token and an Azure RBAC grant
+    - **Workload Identity**: pods get Entra tokens for their own service accounts, never the node's
+    - **Private nodes**: nodes never get public IPs
+    - **Least-privilege nodes**: nodes pull images with the kubelet identity, granted AcrPull only on the registries you list
+    - **Secrets encryption**: Kubernetes Secrets are encrypted at rest by Azure; add a Key Vault key for KMS encryption
+    - **Automatic upgrades**: Kubernetes follows the upgrade channel and node images are patched weekly, within the maintenance window if you set one
+
+    ## Observability
+
+    Container Insights sends container logs and inventory to Log Analytics, through a data collection rule using the monitoring agent's managed identity. The control plane categories you choose, by default write audit logs, the cluster autoscaler, and Entra authentication, go to the same workspace. The module creates a workspace unless you name one. The module's links open the cluster in the Azure portal.
+
+    ## Configuration
+
+    | Field | Required | Default | Description |
+    | --- | --- | --- | --- |
+    | Azure account | Yes | - | Connected Azure account |
+    | Subscription ID | Yes | - | Subscription of that account |
+    | Region | Yes | - | Region of the cluster |
+    | Resource group | Yes | `{project}-{env}-aks` | Created unless turned off |
+    | Node subnet ID | No | AKS-managed VNet | Existing subnet for nodes |
+    | AKS cluster name | Yes | `{project}-{env}` | Name of the cluster |
+    | Pricing tier | Yes | Standard | API server SLA |
+    | Upgrade channel | Yes | Stable | How AKS upgrades Kubernetes |
+    | Maintenance window | No | Off | Weekly upgrade window |
+    | Default capacity | No | 2-3 `Standard_D2s_v5` | VM size, node bounds, disk size |
+    | Additional node pools | No | - | On-demand or Spot autoscaled pools |
+    | Private cluster | No | `false` | Private API server endpoint only |
+    | Authorized IP ranges | No | Any | Ranges allowed to reach the public endpoint |
+    | Access members | No | - | Entra principals with AKS RBAC roles |
+    | Logging | No | On | Container Insights and control plane logs |
+    | Tags | No | Ravion defaults | Applied to every Azure resource |
+
+    ## Learn more
+
+    - [AKS documentation](https://learn.microsoft.com/azure/aks/) - Official documentation
+    - [Azure CNI Overlay](https://learn.microsoft.com/azure/aks/azure-cni-overlay) - Pod networking
+    - [Workload Identity on AKS](https://learn.microsoft.com/azure/aks/workload-identity-overview) - Entra tokens for pods
+    - [Azure RBAC for Kubernetes authorization](https://learn.microsoft.com/azure/aks/manage-azure-rbac) - Cluster access

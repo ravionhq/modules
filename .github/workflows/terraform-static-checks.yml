@@ -161,6 +161,14 @@ jobs:
               python3 -B -m unittest discover -s compute/eks/addons/tests -p 'test_helm_dependencies.py' -v
               python3 -B -m unittest discover -s compute/eks/addons/tests -p 'test_local_chart_versions.py' -v
 
+          - name: AKS cluster and add-ons
+            run: |
+              tofu -chdir=compute/aks init -backend=false
+              tofu -chdir=compute/aks test
+              tofu -chdir=compute/aks/addons init -backend=false
+              tofu -chdir=compute/aks/addons validate
+              tofu -chdir=compute/aks/addons test
+
           - name: public ALB WAF association
             run: |
               tofu -chdir=compute/ecs_cluster init -backend=false

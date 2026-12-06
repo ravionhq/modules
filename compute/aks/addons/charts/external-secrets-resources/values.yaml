@@ -1,0 +1,8 @@
+# Set by compute/aks/addons (external_secrets.tf).
+name: ravion-azure
+vaultUrl: ""
+tenantId: ""
+serviceAccount:
+  name: external-secrets
+  namespace: external-secrets
+allowedNamespaces: []
