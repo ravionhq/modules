@@ -262,8 +262,8 @@ variable "security_rules" {
     rule is added to the NSG of every subnet in subnets (public, private,
     database, private-endpoints) and allows or denies one protocol on the
     listed destination ports (all ports when empty). Sources and destinations
-    are address prefixes or service tags (such as Internet or VirtualNetwork),
-    or application_security_groups by short name; an empty side matches any
+    are IP addresses and CIDR ranges, a single service tag (such as Internet
+    or VirtualNetwork), or application_security_groups by short name; an empty side matches any
     address. Azure already allows traffic within the virtual network and from
     the Azure load balancer.
   EOT
@@ -331,6 +331,16 @@ variable "security_rules" {
       (length(rule.destination_address_prefixes) == 0 || length(rule.destination_application_security_groups) == 0)
     ])
     error_message = "A security rule side can use address prefixes or application security groups, not both."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for rule in values(var.security_rules) : [
+        for prefixes in [rule.source_address_prefixes, rule.destination_address_prefixes] :
+        length(prefixes) < 2 || alltrue([for prefix in prefixes : can(regex("^[0-9a-fA-F:.]+(/[0-9]{1,3})?$", prefix))])
+      ]
+    ]))
+    error_message = "Azure accepts a service tag such as Internet only as the single address prefix of a rule side; a list of several may only hold IP addresses and CIDR ranges."
   }
 }
 

@@ -216,6 +216,12 @@ run "security_rules_and_application_security_groups" {
         ports                   = ["443"]
         source_address_prefixes = ["Internet"]
       }
+      partners = {
+        priority                = 220
+        ports                   = ["8443"]
+        source_address_prefixes = ["203.0.113.0/24", "198.51.100.7"]
+        subnets                 = ["public"]
+      }
     }
   }
 
@@ -225,7 +231,7 @@ run "security_rules_and_application_security_groups" {
   }
 
   assert {
-    condition     = toset(keys(azurerm_network_security_rule.this)) == toset(["private/bastion-ssh", "public/https", "private/https"])
+    condition     = toset(keys(azurerm_network_security_rule.this)) == toset(["private/bastion-ssh", "public/https", "private/https", "public/partners"])
     error_message = "Each rule should be added to the NSG of each of its subnets."
   }
 
@@ -237,6 +243,32 @@ run "security_rules_and_application_security_groups" {
     )
     error_message = "Rules should target the application security group or any destination."
   }
+
+  assert {
+    condition = (
+      azurerm_network_security_rule.this["public/https"].source_address_prefix == "Internet" &&
+      azurerm_network_security_rule.this["public/https"].source_address_prefixes == null &&
+      azurerm_network_security_rule.this["private/bastion-ssh"].source_address_prefix == "203.0.113.0/24" &&
+      azurerm_network_security_rule.this["public/partners"].source_address_prefix == null &&
+      azurerm_network_security_rule.this["public/partners"].source_address_prefixes == toset(["203.0.113.0/24", "198.51.100.7"])
+    )
+    error_message = "A single prefix or service tag should use the singular field, several prefixes the plural one."
+  }
+}
+
+run "security_rule_rejects_service_tag_in_a_list" {
+  command = plan
+
+  variables {
+    security_rules = {
+      bad = {
+        priority                = 200
+        source_address_prefixes = ["Internet", "203.0.113.0/24"]
+      }
+    }
+  }
+
+  expect_failures = [var.security_rules]
 }
 
 run "security_rule_rejects_outbound_without_destination" {

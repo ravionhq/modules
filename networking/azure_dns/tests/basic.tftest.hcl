@@ -41,6 +41,7 @@ run "public_zone_with_records" {
     dns_name = "Example.com."
     records = [
       { name = "@", type = "TXT", values = ["\"v=spf1 -all\""] },
+      { name = "sel._domainkey", type = "TXT", values = ["\"v=DKIM1; k=rsa; p=MIIB\" \"IjANBgkq\"", "say \"hi\"", "\"a \\\"quoted\\\" word\""] },
       { name = "@", type = "MX", values = ["10 mx1.example.net.", "20 mx2.example.net."] },
       { name = "www.example.com", type = "CNAME", values = ["example.com."] },
       { name = "api.example.com.", type = "A", values = ["203.0.113.10", "203.0.113.11"] },
@@ -69,6 +70,15 @@ run "public_zone_with_records" {
       azurerm_dns_a_record.this["A api.example.com."].name == "api"
     )
     error_message = "Record names should be relative to the zone and TXT values unquoted."
+  }
+
+  assert {
+    condition = toset([for record in azurerm_dns_txt_record.this["TXT sel._domainkey"].record : record.value]) == toset([
+      "v=DKIM1; k=rsa; p=MIIBIjANBgkq",
+      "say \"hi\"",
+      "a \"quoted\" word",
+    ])
+    error_message = "Quoted TXT chunks should be joined and unescaped; unquoted values should be kept as written."
   }
 
   assert {
@@ -102,7 +112,13 @@ run "private_zone_linked_to_networks" {
     private_zone_virtual_network_ids  = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/acme-prod-network/providers/Microsoft.Network/virtualNetworks/acme-prod"]
     records = [
       { name = "db", type = "A", values = ["10.0.80.4"] },
+      { name = "sel._domainkey", type = "TXT", values = ["\"v=DKIM1; p=MIIB\" \"IjAN\""] },
     ]
+  }
+
+  assert {
+    condition     = one(azurerm_private_dns_txt_record.this["TXT sel._domainkey"].record).value == "v=DKIM1; p=MIIBIjAN"
+    error_message = "Quoted TXT chunks should be joined in a private zone too."
   }
 
   assert {

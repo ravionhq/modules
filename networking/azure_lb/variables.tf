@@ -277,12 +277,17 @@ variable "nsg_rule_priority" {
 
 variable "ingress_source_address_prefixes" {
   type        = list(string)
-  description = "Address prefixes or service tags allowed to reach the backends through the load balancer. Null allows Internet for a public load balancer and VirtualNetwork for an internal one."
+  description = "IP addresses and CIDR ranges, or a single service tag, allowed to reach the backends through the load balancer. Null allows Internet for a public load balancer and VirtualNetwork for an internal one."
   default     = null
 
   validation {
     condition     = var.ingress_source_address_prefixes == null || try(length(var.ingress_source_address_prefixes) > 0, false)
     error_message = "The ingress_source_address_prefixes list must not be empty; use null for the default."
+  }
+
+  validation {
+    condition     = try(length(var.ingress_source_address_prefixes) < 2, true) || alltrue([for prefix in coalesce(var.ingress_source_address_prefixes, []) : can(regex("^[0-9a-fA-F:.]+(/[0-9]{1,3})?$", prefix))])
+    error_message = "Azure accepts a service tag such as Internet only as the single ingress_source_address_prefixes entry; a list of several may only hold IP addresses and CIDR ranges."
   }
 }
 

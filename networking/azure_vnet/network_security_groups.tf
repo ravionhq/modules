@@ -58,16 +58,18 @@ resource "azurerm_network_security_rule" "this" {
   destination_port_range  = length(each.value.rule.ports) == 0 ? "*" : null
   destination_port_ranges = length(each.value.rule.ports) > 0 ? each.value.rule.ports : null
 
-  source_address_prefix   = length(each.value.rule.source_address_prefixes) + length(each.value.rule.source_application_security_groups) == 0 ? "*" : null
-  source_address_prefixes = length(each.value.rule.source_address_prefixes) > 0 ? each.value.rule.source_address_prefixes : null
+  # Service tags such as Internet are only valid as a single prefix.
+  source_address_prefix   = length(each.value.rule.source_application_security_groups) == 0 && length(each.value.rule.source_address_prefixes) <= 1 ? try(each.value.rule.source_address_prefixes[0], "*") : null
+  source_address_prefixes = length(each.value.rule.source_address_prefixes) > 1 ? each.value.rule.source_address_prefixes : null
   source_application_security_group_ids = (
     length(each.value.rule.source_application_security_groups) > 0
     ? [for group in each.value.rule.source_application_security_groups : azurerm_application_security_group.this[group].id]
     : null
   )
 
-  destination_address_prefix   = length(each.value.rule.destination_address_prefixes) + length(each.value.rule.destination_application_security_groups) == 0 ? "*" : null
-  destination_address_prefixes = length(each.value.rule.destination_address_prefixes) > 0 ? each.value.rule.destination_address_prefixes : null
+  # Service tags such as Internet are only valid as a single prefix.
+  destination_address_prefix   = length(each.value.rule.destination_application_security_groups) == 0 && length(each.value.rule.destination_address_prefixes) <= 1 ? try(each.value.rule.destination_address_prefixes[0], "*") : null
+  destination_address_prefixes = length(each.value.rule.destination_address_prefixes) > 1 ? each.value.rule.destination_address_prefixes : null
   destination_application_security_group_ids = (
     length(each.value.rule.destination_application_security_groups) > 0
     ? [for group in each.value.rule.destination_application_security_groups : azurerm_application_security_group.this[group].id]

@@ -325,7 +325,7 @@ module:
               - Udp
           type: string_array
         - add_button_label: Add source
-          description: Address ranges or service tags such as Internet. Empty with no source groups matches any source.
+          description: Address ranges, or one service tag such as Internet. Empty with no source groups matches any source.
           id: source_address_prefixes
           label: Source addresses
           placeholder: 203.0.113.0/24

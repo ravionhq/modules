@@ -73,7 +73,7 @@ variable "private_zone_enabled" {
 
 variable "private_zone_virtual_network_ids" {
   type        = list(string)
-  description = "Virtual networks the created private zone is linked to, as resource IDs (/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Network/virtualNetworks/<name>)."
+  description = "Virtual networks the created private zone is linked to, as resource IDs (/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Network/virtualNetworks/<name>). Each link is keyed by its network ID, so the IDs must be known when planning."
   default     = []
 
   validation {
