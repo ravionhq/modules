@@ -1,7 +1,6 @@
-# Google Cloud variant of opentofu-stack.yml. Runs target a connected GCP
-# account and region, the same target mode as gce step infrastructure, or a
-# GCP execution environment. The runner's attached service account provides
-# Application Default Credentials to the google provider.
+# opentofu-stack.yml for modules that deploy into a connected GCP account:
+# the change and destroy pipelines run on that account's runners, as its
+# ravion-runner service account.
 type: opentofu
 ravion_state_backend_workspace: >-
   << module.input.ravion_state_backend_workspace || project.given_id + "-" + environment.given_id + "-"

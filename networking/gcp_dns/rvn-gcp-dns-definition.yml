@@ -257,7 +257,7 @@ module:
           $include: ../../partials/stack/ravion-labels.yml
         private_visibility_networks: << module.input.private_visibility_networks || [] >>
         private_zone_enabled: << module.input.private_zone_enabled == true >>
-        project_id: << module.input.gcp_project_id >>
+        project_id: << module.input.project_id >>
         query_logging_enabled: << module.input.query_logging_enabled >>
         record_force_destroy_enabled: << module.input.record_force_destroy_enabled == true >>
         records: >-
@@ -272,9 +272,9 @@ module:
   ui:
     links:
       - name: Zone in Google Cloud console
-        href: https://console.cloud.google.com/net-services/dns/zones/<< stack.output.zone_name >>/details?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/net-services/dns/zones/<< stack.output.zone_name >>/details?project=<< module.input.project_id >>
       - name: DNS query logs in Logs Explorer
-        href: https://console.cloud.google.com/logs/query;query=resource.type%3D%22dns_query%22?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/logs/query;query=resource.type%3D%22dns_query%22?project=<< module.input.project_id >>
   readme: |
     Manage Cloud DNS public and private zones, DNS records, query logging, and DNSSEC.
 

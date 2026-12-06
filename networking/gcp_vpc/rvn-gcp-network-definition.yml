@@ -440,7 +440,7 @@ module:
         private_google_access_enabled: << module.input.private_google_access_enabled >>
         private_service_access_deletion_policy: '<< module.input.private_service_access_deletion_policy || "DELETE" >>'
         private_service_access_enabled: << module.input.private_service_access_enabled >>
-        project_id: << module.input.gcp_project_id >>
+        project_id: << module.input.project_id >>
         proxy_only_subnetwork_creation_enabled: << module.input.proxy_only_subnetwork_creation_enabled >>
         region: << module.input.gcp_region >>
         routing_mode: << module.input.routing_mode >>
@@ -448,9 +448,9 @@ module:
   ui:
     links:
       - name: VPC network in Google Cloud console
-        href: https://console.cloud.google.com/networking/networks/details/<< module.input.name >>?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/networking/networks/details/<< module.input.name >>?project=<< module.input.project_id >>
       - name: Flow logs in Logs Explorer
-        href: https://console.cloud.google.com/logs/query;query=logName%3D%22projects%2F<< module.input.gcp_project_id >>%2Flogs%2Fcompute.googleapis.com%252Fvpc_flows%22?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/logs/query;query=logName%3D%22projects%2F<< module.input.project_id >>%2Flogs%2Fcompute.googleapis.com%252Fvpc_flows%22?project=<< module.input.project_id >>
   readme: |
     Production-ready Google Cloud VPC network with regional subnetworks, Cloud NAT, Private Service Access, and flow logs.
 
