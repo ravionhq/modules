@@ -75,7 +75,11 @@ locals {
       # overwritten or shadowed on its way to the step.
       "run_step() {",
       "  set -- \"$1\" \"$2\" \"$3\" \"$4\" \"$(mktemp)\"",
-      "  printf '%s' \"$4\" | base64 -d > \"$5\"",
+      "  if ! printf '%s' \"$4\" | base64 -d > \"$5\"; then",
+      "    echo \"azure-image: $1 step $2 could not write its script\"",
+      "    rm -f \"$5\"",
+      "    exit 1",
+      "  fi",
       "  echo \"azure-image: $1 step $2 started\"",
       "  if [ \"$3\" -gt 0 ]; then",
       "    timeout --kill-after=30 \"$3\" bash -euo pipefail \"$5\" < /dev/null",

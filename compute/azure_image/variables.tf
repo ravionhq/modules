@@ -38,7 +38,7 @@ variable "resource_group_name" {
   default     = null
 
   validation {
-    condition     = var.resource_group_name == null || can(regex("^[-\\w\\._\\(\\)]{1,89}[-\\w_\\(\\)]$", var.resource_group_name))
+    condition     = var.resource_group_name == null || can(regex("^[-\\w\\._\\(\\)]{0,89}[-\\w_\\(\\)]$", var.resource_group_name))
     error_message = "The resource_group_name must be 1-90 letters, numbers, underscores, hyphens, periods, and parentheses, and must not end with a period."
   }
 }

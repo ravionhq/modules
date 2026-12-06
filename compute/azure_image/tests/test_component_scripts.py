@@ -194,6 +194,17 @@ class ComponentScriptTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.out / "order").exists())
 
+    def test_a_step_whose_script_cannot_be_decoded_fails_without_running(self):
+        stubs = self.dir / "stubs"
+        stubs.mkdir()
+        (stubs / "base64").write_text("#!/bin/sh\nexit 1\n")
+        (stubs / "base64").chmod(0o755)
+        result = self.run_phase("app", "build", {"PATH": f"{stubs}:{os.environ['PATH']}"})
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("azure-image: build step First could not write its script", result.stdout)
+        self.assertNotIn("started", result.stdout)
+        self.assertFalse((self.out / "order").exists())
+
     @unittest.skipUnless(TIMEOUT_BIN, "coreutils timeout is required")
     def test_a_step_past_its_timeout_is_stopped(self):
         result = self.run_phase("failing", "test")

@@ -13,7 +13,45 @@ import {
 const fixturesDir = join(process.cwd(), "test", "fixtures", "compile");
 const repoRoot = resolve(process.cwd(), "../..");
 
+function collectPatterns(value: unknown, found: string[]): string[] {
+  if (Array.isArray(value)) {
+    for (const item of value) collectPatterns(item, found);
+  } else if (value !== null && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) {
+      if (key === "pattern" && typeof item === "string") found.push(item);
+      else collectPatterns(item, found);
+    }
+  }
+  return found;
+}
+
 describe("compiler", () => {
+  it("compiles every definition's input patterns as JavaScript regular expressions", async () => {
+    const files = await findDefinitionFiles(repoRoot);
+    assert.ok(files.length > 0);
+    for (const file of files) {
+      const { module } = await compileDefinitionFile(file);
+      for (const pattern of collectPatterns(module, [])) {
+        assert.doesNotThrow(() => new RegExp(pattern), `${file}: ${pattern}`);
+      }
+    }
+  });
+
+  it("matches Azure resource IDs in any case in the azure image definition", async () => {
+    const { module } = await compileDefinitionFile(join(repoRoot, "compute", "azure_image", "rvn-azure-image-definition.yml"));
+    const patterns = collectPatterns(module, []);
+    const parentImage = patterns.find((pattern) => pattern.includes("[Cc][Oo][Mm][Pp][Uu][Tt][Ee]"));
+    const subnetId = patterns.find((pattern) => pattern.includes("[Ss][Uu][Bb][Nn][Ee][Tt][Ss]"));
+    assert.ok(parentImage && subnetId);
+    const parent = new RegExp(parentImage);
+    assert.match("/subscriptions/0/resourceGroups/images/providers/Microsoft.Compute/galleries/base/images/ubuntu/versions/1.0.0", parent);
+    assert.match("/SUBSCRIPTIONS/0/resourcegroups/images/providers/microsoft.compute/images/base", parent);
+    assert.doesNotMatch("/subscriptions/0/resourceGroups/images/providers/Microsoft.Compute/galleries/base", parent);
+    const subnet = new RegExp(subnetId);
+    assert.match("/subscriptions/0/resourcegroups/net/providers/Microsoft.Network/virtualNetworks/main/subnets/private", subnet);
+    assert.doesNotMatch("/subscriptions/0/resourceGroups/net/providers/Microsoft.Network/virtualNetworks/main", subnet);
+  });
+
   it("compiles optional CloudFront static IP creation and reuse for CDN and static hosting", async () => {
     for (const path of ["cdn/cloudfront/rvn-cloudfront-definition.yml", "hosting/static_site/rvn-aws-static-definition.yml"]) {
       const { module } = await compileDefinitionFile(join(repoRoot, path));

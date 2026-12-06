@@ -204,6 +204,19 @@ run "blobs_are_named_by_their_script" {
   }
 }
 
+run "one_character_resource_group_name" {
+  command = plan
+
+  variables {
+    resource_group_name = "a"
+  }
+
+  assert {
+    condition     = azurerm_resource_group.this.name == "a"
+    error_message = "A one-character resource_group_name should be accepted."
+  }
+}
+
 run "long_name_and_grants" {
   command = apply
 
