@@ -426,7 +426,7 @@ module:
         name: << module.input.name >>
         network: '<< module.input.network || "default" >>'
         network_project_id: << module.input.network_project_id || nil >>
-        project_id: << module.input.gcp_project_id >>
+        project_id: << module.input.project_id >>
         region: << module.input.gcp_region >>
         subnetwork: << module.input.subnetwork || nil >>
         zone: << module.input.zone || nil >>
@@ -494,9 +494,9 @@ module:
   ui:
     links:
       - name: Images in Google Cloud console
-        href: https://console.cloud.google.com/compute/images?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/compute/images?project=<< module.input.project_id >>
       - name: Builder and test VMs
-        href: https://console.cloud.google.com/compute/instances?project=<< module.input.gcp_project_id >>
+        href: https://console.cloud.google.com/compute/instances?project=<< module.input.project_id >>
   readme: |
     Creates what Compute Engine images are built with, and releases a new image with every deploy.
 
