@@ -6,11 +6,15 @@ of managed identities this module creates in the `ravion` resource group.
 
 ## What it creates
 
-- One user-assigned managed identity per Ravion tier (`ravion-read`,
-  `ravion-ops`, and with the products you choose `ravion-compute`,
-  `ravion-sandbox`, `ravion-deploy`), each with a custom role at subscription
-  scope holding exactly the actions Ravion's code calls with it
-  (`catalog.gen.tf.json`, generated from Ravion's purpose catalog).
+- One user-assigned managed identity per Ravion tier whose purposes grant
+  actions or data actions (`ravion-read`, `ravion-ops`, and with the products
+  you choose `ravion-compute`, `ravion-sandbox`, `ravion-deploy`), holding
+  exactly what Ravion's code calls with it (`catalog.gen.tf.json`, generated
+  from Ravion's purpose catalog). A tier's actions are in a custom role at
+  subscription scope; its blob data actions are in a separate role assigned
+  only on the step-logs container below, so a tier with data actions only
+  (`ravion-ops`) has no subscription-scope role. A tier whose purposes grant
+  nothing yet gets no identity, role or federated credential.
 - One federated identity credential per Ravion service that signs in as a
   tier. Its subject, `rvn:azure:<connection>:<tier>:<service>`, only matches
   tokens Ravion minted for this connection and tier.
