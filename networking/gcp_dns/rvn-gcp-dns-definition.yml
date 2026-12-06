@@ -242,7 +242,7 @@ module:
           value: nsec
     - $include: ../../partials/inputs/misc-section.yml
     - $include: ../../partials/inputs/labels.yml
-    - $include: ../../partials/inputs/gcp-terraform-settings.yml
+    - $include: ../../partials/inputs/terraform-settings-gcp.yml
   stack:
     $template: ../../partials/templates/opentofu-stack-gcp.yml
     with:

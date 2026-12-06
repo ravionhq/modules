@@ -1,3 +1,6 @@
+# terraform-settings.yml without the AWS IAM runner permissions (on GCP,
+# Terraform runs as the runner VM's attached service account), plus the
+# GCP execution environment the change and destroy pipelines run in.
 - id: section_advanced
   label: Terraform settings
   type: section
