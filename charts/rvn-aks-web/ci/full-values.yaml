@@ -1,0 +1,70 @@
+# Every optional surface switched on at once: digest pinning, a public load
+# balancer on a reserved IP, autoscaling, a PodDisruptionBudget, a
+# graceful-shutdown preStop sleep, a startup probe, an ingress allow-list, and
+# a bare and a secret/-prefixed Key Vault reference.
+image:
+  repository: demoregistry.azurecr.io/demo-web
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+containerPort: 3000
+command: ["/bin/app"]
+args: ["serve", "--port=3000"]
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+probes:
+  startup:
+    enabled: true
+    path: /startup
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 60
+  targetMemoryUtilizationPercentage: 80
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+terminationGracePeriodSeconds: 120
+lifecycle:
+  preStopSleepSeconds: 15
+# Explicit constraints replace the chart's default zone spread.
+topologySpreadConstraints:
+  - maxSkew: 2
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: rvn-aks-web
+serviceAccount:
+  name: demo-web
+  azureClientId: 00000000-0000-0000-0000-00000000c11e
+  annotations:
+    example.com/owner: shop
+networkPolicy:
+  enabled: true
+  ingress:
+    fromReleases: [api, worker]
+    fromNamespaces: [monitoring]
+    fromCIDRs: [10.0.0.0/20, 10.0.16.0/20]
+ravion:
+  secrets:
+    - name: DB_PASSWORD
+      key: db-secret
+      property: password
+      version: 0123456789abcdef0123456789abcdef
+    - name: API_KEY
+      key: api-secret
+    - name: FEATURE_FLAGS
+      key: secret/feature-flags
+loadBalancer:
+  enabled: true
+  publicIpName: lb-demo-web
+  resourceGroup: demo-aks-rg
+  sourceRanges: [203.0.113.0/24, 198.51.100.0/24]
+  sessionAffinity: ClientIP
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-tcp-idle-timeout: "10"

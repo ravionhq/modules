@@ -1,0 +1,30 @@
+# Azure permissions for an AKS workload: role assignments granted to a
+# user-assigned managed identity the stack creates, which the release's
+# Kubernetes service account signs in as through Workload Identity, the AKS
+# analogue of the EKS Pod Identity role. The deploy annotates the service
+# account with the stack's workload_identity_client_id output.
+- id: section_iam
+  label: Azure roles
+  type: section
+- id: workload_identity_role_assignments
+  label: Role assignments
+  type: object_array
+  description: Granted to a managed identity the pods sign in as through Workload Identity, with no secrets. Leave empty if the workload calls no Azure APIs.
+  required: false
+  default: []
+  item_inputs:
+    - id: role
+      label: Role
+      type: string
+      description: Built-in or custom role name, or a role definition ID.
+      placeholder: Storage Blob Data Reader
+      required: true
+    - id: scope
+      label: Scope
+      type: string
+      description: Resource ID the role applies to, such as a storage account, a Key Vault or a resource group.
+      placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/data/providers/Microsoft.Storage/storageAccounts/myaccount
+      required: true
+      patterns:
+        - message: An Azure resource ID starting with /subscriptions/ or /providers/Microsoft.Management/managementGroups/.
+          pattern: ^/([Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+(/.*)?|[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Mm][Aa][Nn][Aa][Gg][Ee][Mm][Ee][Nn][Tt]/[Mm][Aa][Nn][Aa][Gg][Ee][Mm][Ee][Nn][Tt][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+)$

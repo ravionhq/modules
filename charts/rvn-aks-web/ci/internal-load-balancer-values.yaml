@@ -1,0 +1,10 @@
+# An internal load balancer frontend on a static private IP in a subnet of the
+# cluster's virtual network.
+image:
+  repository: demoregistry.azurecr.io/demo-web
+  tag: v1.2.3
+loadBalancer:
+  enabled: true
+  internal: true
+  internalSubnet: aks-nodes
+  privateIpAddress: 10.240.0.250

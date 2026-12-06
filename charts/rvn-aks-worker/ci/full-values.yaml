@@ -1,0 +1,35 @@
+# Autoscaling plus a bare and a secret/-prefixed Key Vault reference.
+image:
+  repository: demoregistry.azurecr.io/demo-worker
+  tag: v1.2.3
+replicaCount: 3
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 20
+  targetCPUUtilizationPercentage: 60
+# Explicit constraints replace the chart's default zone spread.
+topologySpreadConstraints:
+  - maxSkew: 2
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: rvn-aks-worker
+serviceAccount:
+  name: demo-worker
+  azureClientId: 00000000-0000-0000-0000-00000000c11e
+  annotations:
+    example.com/owner: shop
+ravion:
+  secrets:
+    - name: DB_PASSWORD
+      key: db-secret
+      property: password
+      version: 0123456789abcdef0123456789abcdef
+    - name: FEATURE_FLAGS
+      key: secret/feature-flags

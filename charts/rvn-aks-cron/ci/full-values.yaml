@@ -1,0 +1,28 @@
+# Every cron knob set, plus a bare and a secret/-prefixed Key Vault reference.
+image:
+  repository: demoregistry.azurecr.io/demo-cron
+  digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+schedule: "*/15 * * * *"
+timeZone: America/New_York
+concurrencyPolicy: Forbid
+suspend: false
+successfulJobsHistoryLimit: 1
+failedJobsHistoryLimit: 5
+startingDeadlineSeconds: 120
+job:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 3600
+  restartPolicy: Never
+serviceAccount:
+  name: demo-cron
+  azureClientId: 00000000-0000-0000-0000-00000000c11e
+  annotations:
+    example.com/owner: shop
+ravion:
+  secrets:
+    - name: DB_PASSWORD
+      key: db-secret
+      property: password
+    - name: FEATURE_FLAGS
+      key: secret/feature-flags

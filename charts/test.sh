@@ -15,7 +15,7 @@
 set -euo pipefail
 
 CHARTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ALL_CHARTS=(rvn-eks-web rvn-eks-worker rvn-eks-cron karpenter-resources warm-capacity ebs-storage thanos statefulset-volume-migration temporal-resources clickhouse-cluster clickhouse-secrets)
+ALL_CHARTS=(rvn-eks-web rvn-eks-worker rvn-eks-cron rvn-aks-web rvn-aks-worker rvn-aks-cron karpenter-resources warm-capacity ebs-storage thanos statefulset-volume-migration temporal-resources clickhouse-cluster clickhouse-secrets)
 if [[ $# -gt 0 ]]; then
   CHARTS=("$@")
 else
@@ -986,6 +986,210 @@ test_secrets_contract() {
 }
 
 ################################################################################
+# rvn-aks-web, rvn-aks-worker, rvn-aks-cron
+#
+# Ported from the rvn-eks-* charts. These cover what differs on AKS: the
+# LoadBalancer Service that replaces the TargetGroupBinding, the single Key
+# Vault store, Workload Identity service accounts and pod labels, and AKS Spot
+# placement.
+################################################################################
+
+# Key Vault references: one store, keys passed through unchanged.
+test_aks_secrets() {
+  local chart="$1" full="$2"
+  local es='.[] | select(.kind == "ExternalSecret")'
+  assert_eq "${chart}: secrets use the single ravion-azure ClusterSecretStore" \
+    "ravion-azure ClusterSecretStore" \
+    "$(q "${full}" "${es} | [.spec.secretStoreRef.name, .spec.secretStoreRef.kind] | join(\" \")")"
+  assert_eq "${chart}: no entry overrides the store" \
+    "0" "$(q "${full}" "[${es} | .spec.data[] | select(has(\"sourceRef\"))] | length")"
+  assert_eq "${chart}: secret names and object-type prefixes reach ESO unchanged" \
+    "db-secret secret/feature-flags" \
+    "$(q "${full}" "[${es} | .spec.data[] | .remoteRef.key] | (.[0] + \" \" + .[-1])")"
+  assert_eq "${chart}: property extracts a JSON key" \
+    "password" "$(q "${full}" "${es} | .spec.data[0].remoteRef.property")"
+  expect_template_failure "${chart}" "${chart}: rejects an AWS ARN as a secret key" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set-json 'ravion.secrets=[{"name":"X","key":"arn:aws:secretsmanager:us-east-1:123456789012:secret:x"}]'
+  expect_template_failure "${chart}" "${chart}: rejects a Secret Manager resource name as a secret key" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set-json 'ravion.secrets=[{"name":"X","key":"projects/p/secrets/x"}]'
+  expect_template_failure "${chart}" "${chart}: rejects the AWS provider field" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set-json 'ravion.secrets=[{"name":"X","key":"x","provider":"secretsManager"}]'
+}
+
+# Workload Identity: stable name, client-id annotation, and the opt-in pod label.
+test_aks_service_account() {
+  local chart="$1" default="$2" full="$3"
+  local sa='.[] | select(.kind == "ServiceAccount")'
+  local pods='.[] | select(.kind == "Deployment" or .kind == "CronJob") | (.spec.template.metadata.labels // .spec.jobTemplate.spec.template.metadata.labels)'
+  assert_eq "${chart}: ServiceAccount is named after the release" \
+    "test-release-${chart}" "$(q "${default}" "${sa} | .metadata.name")"
+  assert_eq "${chart}: without a managed identity the ServiceAccount carries no annotation" \
+    "" "$(q "${default}" "${sa} | .metadata.annotations")"
+  assert_eq "${chart}: without a managed identity pods do not opt into the webhook" \
+    "" "$(q "${default}" "${pods} | .\"azure.workload.identity/use\"")"
+  assert_eq "${chart}: azureClientId becomes the Workload Identity annotation beside other annotations" \
+    "00000000-0000-0000-0000-00000000c11e shop" \
+    "$(q "${full}" "${sa} | [.metadata.annotations.\"azure.workload.identity/client-id\", .metadata.annotations.\"example.com/owner\"] | join(\" \")")"
+  assert_eq "${chart}: pods carry the azure.workload.identity/use label" \
+    "true" "$(q "${full}" "${pods} | .\"azure.workload.identity/use\"")"
+  assert_eq "${chart}: no GKE or EKS identity annotation remains" \
+    "0" "$(q "${full}" "[.. | select(. == \"iam.gke.io/gcp-service-account\" or . == \"eks.amazonaws.com/role-arn\")] | length")"
+  expect_template_failure "${chart}" "${chart}: azureClientId must be a GUID" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set serviceAccount.azureClientId=demo@demo-project.iam.gserviceaccount.com
+}
+
+# Spot burst: baseline off AKS Spot nodes, Spot pool on them and tolerating the
+# taint AKS puts on every Spot node pool.
+test_aks_spot_burst() {
+  local chart="$1"
+  local burst
+  burst="$(render "${chart}" aks-spot-burst --values "${CHARTS_DIR}/${chart}/ci/spot-burst-values.yaml")"
+  local baseline='.[] | select(.kind == "Deployment" and (.metadata.name | test("-spot$") | not))'
+  local spot='.[] | select(.kind == "Deployment" and (.metadata.name | test("-spot$")))'
+  local terms='.spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms'
+  local key='kubernetes.azure.com/scalesetpriority'
+  assert_eq "${chart}: two Deployments and one ScaledObject in burst mode" \
+    "2 1 0" "$(count "${burst}" Deployment) $(count "${burst}" ScaledObject) $(count "${burst}" HorizontalPodAutoscaler)"
+  assert_eq "${chart}: every baseline term excludes AKS Spot nodes" \
+    "NotIn spot" "$(q "${burst}" "[${baseline} | ${terms}[].matchExpressions[] | select(.key == \"${key}\") | .operator + \" \" + .values[0]] | unique | join(\",\")")"
+  assert_eq "${chart}: every Spot term requires AKS Spot nodes" \
+    "In spot" "$(q "${burst}" "[${spot} | ${terms}[].matchExpressions[] | select(.key == \"${key}\") | .operator + \" \" + .values[0]] | unique | join(\",\")")"
+  assert_eq "${chart}: user terms are kept, one Spot requirement each" \
+    "2 2" "$(q "${burst}" "${baseline} | ${terms} | length") $(q "${burst}" "${spot} | ${terms} | length")"
+  assert_eq "${chart}: no AWS or GKE capacity labels remain" \
+    "0" "$(q "${burst}" "[.. | select(. == \"eks.amazonaws.com/capacityType\" or . == \"karpenter.sh/capacity-type\" or . == \"eks.amazonaws.com/compute-type\" or . == \"cloud.google.com/gke-spot\")] | length")"
+  assert_eq "${chart}: only the Spot pool tolerates the AKS Spot taint" \
+    " ${key}=spot:NoSchedule" \
+    "$(q "${burst}" "[${baseline} | .spec.template.spec.tolerations[]? | .key + \"=\" + .value + \":\" + .effect] | join(\",\")") $(q "${burst}" "[${spot} | .spec.template.spec.tolerations[]? | .key + \"=\" + .value + \":\" + .effect] | join(\",\")")"
+  assert_eq "${chart}: user tolerations stay ahead of the Spot toleration" \
+    "dedicated ${key}" \
+    "$(q "$(render "${chart}" aks-spot-tol --values "${CHARTS_DIR}/${chart}/ci/spot-burst-values.yaml" \
+      --set-json 'tolerations=[{"key":"dedicated","operator":"Exists","effect":"NoSchedule"}]')" \
+      "[${spot} | .spec.template.spec.tolerations[].key] | join(\" \")")"
+  if helm template test-release "$(chart_path "${chart}")" --values "${CHARTS_DIR}/${chart}/ci/spot-burst-values.yaml" \
+    --set spotBurst.kedaEnabled=false >"${WORK_DIR}/aks-missing-keda.out" 2>&1; then
+    fail "${chart}: burst requires the AKS add-ons KEDA" "clear prerequisite error" "render succeeded"
+  elif grep -q "rvn-aks-addons" "${WORK_DIR}/aks-missing-keda.out"; then
+    pass "${chart}: burst requires the AKS add-ons KEDA"
+  else
+    fail "${chart}: burst requires the AKS add-ons KEDA" "rvn-aks-addons in error" "$(cat "${WORK_DIR}/aks-missing-keda.out")"
+  fi
+}
+
+test_rvn_aks_web() {
+  local chart=rvn-aks-web
+  local default full internal
+  default="$(render "${chart}" default --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml")"
+  full="$(render "${chart}" full --values "${CHARTS_DIR}/${chart}/ci/full-values.yaml")"
+  internal="$(render "${chart}" internal --values "${CHARTS_DIR}/${chart}/ci/internal-load-balancer-values.yaml")"
+  local lb='.[] | select(.kind == "Service" and .spec.type == "LoadBalancer")'
+  local svc='.[] | select(.kind == "Service" and .spec.type == "ClusterIP")'
+  local dep='.[] | select(.kind == "Deployment")'
+  local ann='service.beta.kubernetes.io'
+
+  assert_eq "web: image maps an Azure Container Registry repository:tag" \
+    "demoregistry.azurecr.io/demo-web:v1.2.3" \
+    "$(q "${default}" "${dep} | .spec.template.spec.containers[0].image")"
+  assert_eq "web: a ClusterIP Service is always rendered" \
+    "test-release-rvn-aks-web" "$(q "${default}" "${svc} | .metadata.name")"
+  assert_eq "web: probes speak HTTP by default" \
+    "HTTP HTTP" "$(q "${default}" "${dep} | .spec.template.spec.containers[0] | [.livenessProbe.httpGet.scheme, .readinessProbe.httpGet.scheme] | join(\" \")")"
+  local https
+  https="$(render "${chart}" https --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set probes.scheme=HTTPS --set probes.startup.enabled=true)"
+  assert_eq "web: an application serving TLS gets HTTPS probes" \
+    "HTTPS HTTPS HTTPS" "$(q "${https}" "${dep} | .spec.template.spec.containers[0] | [.livenessProbe.httpGet.scheme, .readinessProbe.httpGet.scheme, .startupProbe.httpGet.scheme] | join(\" \")")"
+  assert_eq "web: nothing load-balancer related renders by default" \
+    "1 0 0 0" \
+    "$(count "${default}" Service) $(count "${default}" Gateway) $(count "${default}" HTTPRoute) $(count "${default}" TargetGroupBinding)"
+  assert_eq "web: no explicit readiness gate" \
+    "" "$(q "${full}" "${dep} | .spec.template.spec.readinessGates")"
+
+  assert_eq "web: public load balancer is a separate Service pinned to the reserved public IP" \
+    "test-release-rvn-aks-web-lb LoadBalancer Local lb-demo-web demo-aks-rg" \
+    "$(q "${full}" "${lb} | [.metadata.name, .spec.type, .spec.externalTrafficPolicy, .metadata.annotations.\"${ann}/azure-pip-name\", .metadata.annotations.\"${ann}/azure-load-balancer-resource-group\"] | join(\" \")")"
+  assert_eq "web: the ClusterIP Service keeps its type beside the load balancer" \
+    "ClusterIP" "$(q "${full}" '.[] | select(.kind == "Service" and .metadata.name == "test-release-rvn-aks-web") | .spec.type')"
+  assert_eq "web: public load balancer is not internal and keeps user annotations" \
+    " 10" \
+    "$(q "${full}" "${lb} | .metadata.annotations.\"${ann}/azure-load-balancer-internal\"") $(q "${full}" "${lb} | .metadata.annotations.\"${ann}/azure-load-balancer-tcp-idle-timeout\"")"
+  assert_eq "web: load balancer forwards port 80 to the container's http port, with source ranges and affinity" \
+    "80 http 203.0.113.0/24,198.51.100.0/24 ClientIP" \
+    "$(q "${full}" "${lb} | [(.spec.ports[0].port | tostring), .spec.ports[0].targetPort, (.spec.loadBalancerSourceRanges | join(\",\")), .spec.sessionAffinity] | join(\" \")")"
+  assert_eq "web: load balancer selects the workload's pods" \
+    "rvn-aks-web test-release" \
+    "$(q "${full}" "${lb} | [.spec.selector.\"app.kubernetes.io/name\", .spec.selector.\"app.kubernetes.io/instance\"] | join(\" \")")"
+
+  assert_eq "web: internal load balancer uses the subnet and static private IP" \
+    "true aks-nodes 10.240.0.250" \
+    "$(q "${internal}" "${lb} | [.metadata.annotations.\"${ann}/azure-load-balancer-internal\", .metadata.annotations.\"${ann}/azure-load-balancer-internal-subnet\", .metadata.annotations.\"${ann}/azure-load-balancer-ipv4\"] | join(\" \")")"
+  assert_eq "web: internal load balancer carries no public IP annotation and no source ranges or affinity" \
+    "  " \
+    "$(q "${internal}" "${lb} | .metadata.annotations.\"${ann}/azure-pip-name\"") $(q "${internal}" "${lb} | .spec.loadBalancerSourceRanges") $(q "${internal}" "${lb} | .spec.sessionAffinity")"
+  assert_eq "web: an ephemeral public load balancer renders no address annotations" \
+    "" \
+    "$(q "$(render "${chart}" ephemeral --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set loadBalancer.enabled=true)" "${lb} | .metadata.annotations")"
+  assert_eq "web: spot burst load balancer selects both pools" \
+    "test-release" \
+    "$(q "$(render "${chart}" lb-burst --values "${CHARTS_DIR}/${chart}/ci/spot-burst-values.yaml" --set loadBalancer.enabled=true)" "${lb} | .spec.selector | to_entries | map(.value) | join(\" \")")"
+  expect_template_failure "${chart}" "web: a public IP is rejected on an internal load balancer" \
+    --values "${CHARTS_DIR}/${chart}/ci/internal-load-balancer-values.yaml" --set loadBalancer.publicIpName=lb-demo-web
+  expect_template_failure "${chart}" "web: a private IP is rejected on a public load balancer" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set loadBalancer.enabled=true --set loadBalancer.privateIpAddress=10.0.0.5
+  expect_template_failure "${chart}" "web: an invalid private IP is rejected" \
+    --values "${CHARTS_DIR}/${chart}/ci/internal-load-balancer-values.yaml" --set loadBalancer.privateIpAddress=10.0.0
+  expect_template_failure "${chart}" "web: an unknown session affinity is rejected" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set loadBalancer.enabled=true --set loadBalancer.sessionAffinity=GENERATED_COOKIE
+  expect_template_failure "${chart}" "web: the GKE gateway value is rejected" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set gateway.enabled=true
+  expect_template_failure "${chart}" "web: the removed targetGroupArns value is rejected" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" \
+    --set-json 'targetGroupArns=["arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/x/y"]'
+
+  test_aks_secrets "${chart}" "${full}"
+  test_aks_service_account "${chart}" "${default}" "${full}"
+  test_aks_spot_burst "${chart}"
+}
+
+test_rvn_aks_worker() {
+  local chart=rvn-aks-worker
+  local default full
+  default="$(render "${chart}" default --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml")"
+  full="$(render "${chart}" full --values "${CHARTS_DIR}/${chart}/ci/full-values.yaml")"
+  assert_eq "worker: image maps an Azure Container Registry repository:tag" \
+    "demoregistry.azurecr.io/demo-worker:v1.2.3" \
+    "$(q "${default}" '.[] | select(.kind == "Deployment") | .spec.template.spec.containers[0].image')"
+  assert_eq "worker: renders no Service or load balancer" \
+    "0" "$(count "${full}" Service)"
+  test_aks_secrets "${chart}" "${full}"
+  test_aks_service_account "${chart}" "${default}" "${full}"
+  test_aks_spot_burst "${chart}"
+}
+
+test_rvn_aks_cron() {
+  local chart=rvn-aks-cron
+  local default full
+  default="$(render "${chart}" default --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml")"
+  full="$(render "${chart}" full --values "${CHARTS_DIR}/${chart}/ci/full-values.yaml")"
+  local cj='.[] | select(.kind == "CronJob")'
+  assert_eq "cron: a CronJob runs the Azure Container Registry image on its schedule" \
+    "0 3 * * * demoregistry.azurecr.io/demo-cron:v1.2.3" \
+    "$(q "${default}" "${cj} | .spec.schedule + \" \" + .spec.jobTemplate.spec.template.spec.containers[0].image")"
+  assert_eq "cron: the job pod runs as the Workload Identity service account" \
+    "demo-cron" "$(q "${full}" "${cj} | .spec.jobTemplate.spec.template.spec.serviceAccountName")"
+  assert_eq "cron: unset deadlines and retention are omitted" \
+    "false false false" \
+    "$(q "${default}" "${cj} | [(.spec | has(\"startingDeadlineSeconds\")), (.spec.jobTemplate.spec | has(\"activeDeadlineSeconds\")), (.spec.jobTemplate.spec | has(\"ttlSecondsAfterFinished\"))] | join(\" \")")"
+  assert_eq "cron: zero starting deadline and zero retention are rendered, not dropped" \
+    "0 0" \
+    "$(q "$(render "${chart}" zero --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set startingDeadlineSeconds=0 --set job.ttlSecondsAfterFinished=0)" "${cj} | (.spec.startingDeadlineSeconds | tostring) + \" \" + (.spec.jobTemplate.spec.ttlSecondsAfterFinished | tostring)")"
+  test_aks_secrets "${chart}" "${full}"
+  test_aks_service_account "${chart}" "${default}" "${full}"
+}
+
+################################################################################
 # karpenter-resources (compute/eks/addons)
 ################################################################################
 
@@ -1597,6 +1801,9 @@ for chart in "${CHARTS[@]}"; do
     rvn-eks-web) test_rvn_eks_web ;;
     rvn-eks-worker) test_rvn_eks_worker ;;
     rvn-eks-cron) test_rvn_eks_cron ;;
+    rvn-aks-web) test_rvn_aks_web ;;
+    rvn-aks-worker) test_rvn_aks_worker ;;
+    rvn-aks-cron) test_rvn_aks_cron ;;
     karpenter-resources) test_karpenter_resources ;;
     warm-capacity) test_warm_capacity ;;
     ebs-storage) test_ebs_storage ;;

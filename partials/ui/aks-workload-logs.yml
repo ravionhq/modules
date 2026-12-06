@@ -1,0 +1,29 @@
+# Azure Monitor Logs source for an AKS workload's containers.
+#
+# PLATFORM DEPENDENCY: there is no `log_analytics` log source yet (EKS uses
+# `eks_loki` and `cloudwatch`). Modeled on the CloudWatch source: an Azure
+# account plus a KQL query against the cluster's Log Analytics workspace.
+# Container Insights, which the AKS Cluster module turns on with logging,
+# ships container stdout and stderr to the ContainerLogV2 table. Pods are
+# selected through KubePodInventory by the app.kubernetes.io/instance label,
+# which the rvn-aks charts set to the release name (the workload name) on
+# every pod, Spot burst ones included. Matching pod names instead would mix in
+# another workload whose name extends this one, such as api and api-spot.
+id: workload_logs
+name: Containers
+enabled: << module.input.logging_enabled != false && module.input.log_analytics_workspace_id != nil >>
+source:
+  type: log_analytics
+  azure_account_id: << module.input.azure_account_id >>
+  workspace_id: << module.input.log_analytics_workspace_id >>
+  query: >-
+    let pods = KubePodInventory
+    | where ClusterId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>"
+    | where Namespace == "<< module.input.namespace >>"
+    | where tostring(parse_json(PodLabel)[0]["app.kubernetes.io/instance"]) == "<< module.input.name >>"
+    | distinct Name;
+    ContainerLogV2
+    | where _ResourceId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>"
+    | where PodNamespace == "<< module.input.namespace >>"
+    | where PodName in (pods)
+    | project TimeGenerated, PodName, ContainerName, LogSource, LogMessage

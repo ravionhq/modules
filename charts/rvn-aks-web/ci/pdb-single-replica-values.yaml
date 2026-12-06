@@ -1,0 +1,10 @@
+# PodDisruptionBudget requested on a single fixed replica: the chart skips the
+# budget, because minAvailable >= replicas would block every node drain. A
+# replica floor of one leaves nothing to protect.
+image:
+  repository: demoregistry.azurecr.io/demo-web
+  tag: v1.2.3
+replicaCount: 1
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

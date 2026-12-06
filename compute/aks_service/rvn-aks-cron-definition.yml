@@ -1,0 +1,233 @@
+published: false
+global: false
+definition:
+  type: rvn-aks-cron
+  name: AKS Cron Job
+  description: Scheduled job on AKS for running a container on a cron schedule, with no Kubernetes manifests or Helm charts to write.
+release:
+  version: 0.1.0
+  description: Run a container on a cron schedule on an AKS cluster, built from source into Azure Container Registry or pulled from a registry, with Workload Identity access to Azure APIs.
+module:
+  inputs:
+    - id: section_cluster
+      label: AKS cluster
+      type: section
+    - id: cluster
+      immutable: true
+      label: Cluster
+      type: $ref:rvn-aks-cluster
+      mapped_inputs:
+        - $include: ../../partials/inputs/aks-workload-cluster-mapped-inputs.yml
+      required: true
+    - id: addons
+      immutable: true
+      label: AKS add-ons
+      type: $ref:rvn-aks-addons
+      description: Select this cluster's Add-ons module for runtime secrets.
+      required: false
+    - id: section_service
+      label: Cron job
+      type: section
+    - $template: ../../partials/templates/eks-workload-release-inputs.yml
+      with:
+        name_label: Service name
+        name_description: Name for the Helm release and the CronJob it creates.
+    - $include: ../../partials/inputs/eks-workload-build-inputs.yml
+    - $include: ../../partials/inputs/aks-workload-image-inputs.yml
+    - id: section_schedule
+      label: Schedule
+      type: section
+    - id: schedule
+      label: Cron schedule
+      type: string
+      description: Five-field cron expression in minute hour day-of-month month day-of-week order, such as 0 3 * * * for daily at 03:00.
+      placeholder: 0 3 * * *
+      required: true
+      patterns:
+        - message: A five-field cron expression, such as 0 3 * * * or */15 * * * *.
+          pattern: ^\s*\S+\s+\S+\s+\S+\s+\S+\s+\S+\s*$
+    - id: time_zone
+      label: Time zone
+      type: string
+      description: IANA time zone the schedule is interpreted in, such as America/New_York. Leave blank to use the cluster's zone, which is normally UTC.
+      placeholder: UTC
+      required: false
+    - id: scheduling_enabled
+      label: Scheduling
+      type: boolean
+      description: Schedule new runs for this job. Turn off to pause future runs without deleting the job; runs already in flight are not affected.
+      default: true
+    - id: concurrency_policy
+      label: Concurrency policy
+      type: string
+      description: What happens when a run is still going at the next scheduled time.
+      collapsible: true
+      default: Forbid
+      values:
+        - label: Forbid
+          description: Skip the new run and leave the running one alone.
+          value: Forbid
+        - label: Allow
+          description: Start the new run alongside the running one.
+          value: Allow
+        - label: Replace
+          description: Cancel the running job and start the new run.
+          value: Replace
+    - id: starting_deadline_seconds
+      label: Starting deadline (secs)
+      type: number
+      description: Seconds after a missed schedule in which a run may still start. Leave blank for no deadline. Useful when the cluster may be briefly unable to schedule pods.
+      collapsible: true
+      required: false
+      max: 86400
+      min: 0
+    - id: section_run
+      label: Run behavior
+      type: section
+    - id: backoff_limit
+      label: Retries
+      type: number
+      collapsible: true
+      max: 100
+      min: 0
+      default: 3
+    - id: active_deadline_seconds
+      label: Run timeout (secs)
+      type: number
+      description: Wall-clock seconds a run may take before it is killed. Leave blank for no timeout.
+      collapsible: true
+      required: false
+      max: 604800
+      min: 1
+    - id: restart_policy
+      label: On container failure
+      type: string
+      description: Whether a failed container is restarted in place or replaced with a new pod.
+      collapsible: true
+      default: OnFailure
+      values:
+        - label: Restart the container
+          description: Restart the failed container in the same pod.
+          value: OnFailure
+        - label: Start a new pod
+          description: Leave the failed pod for inspection and start a new one.
+          value: Never
+    - id: termination_grace_period_seconds
+      label: Stop timeout (secs)
+      type: number
+      description: Seconds a run has to finish after SIGTERM before it is killed, when it is cancelled or times out.
+      collapsible: true
+      max: 3600
+      min: 0
+      default: 30
+    - id: ttl_seconds_after_finished
+      label: Job retention (secs)
+      type: number
+      description: Seconds a finished Job object is kept before deletion. Leave blank to keep finished Jobs until the history limits below evict them.
+      collapsible: true
+      required: false
+      max: 2592000
+      min: 0
+    - id: successful_jobs_history_limit
+      label: Successful runs kept
+      type: number
+      collapsible: true
+      max: 100
+      min: 0
+      default: 3
+    - id: failed_jobs_history_limit
+      label: Failed runs kept
+      type: number
+      collapsible: true
+      max: 100
+      min: 0
+      default: 1
+    - $include: ../../partials/inputs/aks-workload-resource-inputs.yml
+    - $include: ../../partials/inputs/aks-workload-runtime-inputs.yml
+    - $include: ../../partials/inputs/aks-workload-iam-inputs.yml
+    - $include: ../../partials/inputs/aks-workload-builder-inputs.yml
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings-azure.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-azure.yml
+    with:
+      base_path: compute/aks_service
+      terraform_variables:
+        $include: ../../partials/stack/aks-workload-common-terraform-variables.yml
+  build:
+    $include: ../../partials/build/aks-workload-image-build.yml
+  deploy:
+    $merge:
+      - ../../partials/deploy/aks-workload-deploy-common.yml
+    definition:
+      $merge:
+        - ../../partials/deploy/aks-workload-helm-definition-common.yml
+        - source:
+            type: git
+            repo_url: https://github.com/ravionhq/modules
+            branch: main
+            ref: $local.module_tag
+            base_path: charts/rvn-aks-cron
+          values:
+            $merge:
+              - ../../partials/deploy/aks-workload-helm-values-common.yml
+              - schedule: << module.input.schedule >>
+                timeZone: '<< module.input.time_zone != nil ? module.input.time_zone : "" >>'
+                suspend: '<< module.input.scheduling_enabled != nil ? !module.input.scheduling_enabled : false >>'
+                concurrencyPolicy: '<< module.input.concurrency_policy != nil ? module.input.concurrency_policy : "Forbid" >>'
+                startingDeadlineSeconds: << module.input.starting_deadline_seconds >>
+                successfulJobsHistoryLimit: '<< module.input.successful_jobs_history_limit != nil ? module.input.successful_jobs_history_limit : 3 >>'
+                failedJobsHistoryLimit: '<< module.input.failed_jobs_history_limit != nil ? module.input.failed_jobs_history_limit : 1 >>'
+                terminationGracePeriodSeconds: '<< module.input.termination_grace_period_seconds != nil ? module.input.termination_grace_period_seconds : 30 >>'
+                job:
+                  backoffLimit: '<< module.input.backoff_limit != nil ? module.input.backoff_limit : 3 >>'
+                  activeDeadlineSeconds: << module.input.active_deadline_seconds >>
+                  ttlSecondsAfterFinished: << module.input.ttl_seconds_after_finished >>
+                  restartPolicy: '<< module.input.restart_policy != nil ? module.input.restart_policy : "OnFailure" >>'
+  ui:
+    links: |-
+      <<
+      (module.input.cluster_name ? [{"name":"AKS workloads","href":"https://portal.azure.com/#resource/subscriptions/" + module.input.azure_subscription_id + "/resourceGroups/" + module.input.resource_group_name + "/providers/Microsoft.ContainerService/managedClusters/" + module.input.cluster_name + "/workloads"}] : [])
+      >>
+    metrics:
+      - $include: ../../partials/ui/aks-workload-pod-metrics.yml
+    logs:
+      - $include: ../../partials/ui/aks-workload-logs.yml
+  readme: |
+    Scheduled job on AKS for running a container on a cron schedule, with no Kubernetes manifests or Helm charts to write.
+
+    ## Overview
+
+    AKS Cron Job runs a container on a schedule on an existing Ravion AKS cluster. It is the AKS counterpart of EKS Cron Job: the same schedule, concurrency, retry, and retention settings, with Azure services in place of AWS ones.
+
+    Each deploy installs the `rvn-aks-cron` Helm chart, which renders a Kubernetes CronJob, with `helm upgrade --install --atomic`.
+
+    Chart source: [ravionhq/modules/charts/rvn-aks-cron](https://github.com/ravionhq/modules/tree/$local.module_tag/charts/rvn-aks-cron)
+
+    Terraform source: [ravionhq/modules/compute/aks_service](https://github.com/ravionhq/modules/tree/$local.module_tag/compute/aks_service)
+
+    ## Prerequisites
+
+    - An **AKS Cluster** module with **Runner cluster admin** on (the default). Deploys and removal reach the cluster with a Microsoft Entra token for the runner's managed identity.
+    - Permission for the runner's managed identity to create role assignments in the cluster's resource group (for example **Role Based Access Control Administrator**), for the registry and Workload Identity grants.
+
+    ## Schedule
+
+    **Cron schedule** is a five-field expression in `minute hour day-of-month month day-of-week` order, interpreted in **Time zone** (blank uses the cluster's zone, normally UTC). **Concurrency policy** defaults to **Forbid**, which skips a run while the previous one is still going. Turn off **Scheduling** to pause future runs without deleting anything.
+
+    ## Configuration highlights
+
+    - **Build source**: Dockerfile and Railpack builds push to an Azure Container Registry the stack creates; **Pull from image registry** deploys an existing image.
+    - **Compute target**: Spot is a good fit for jobs that can be retried, on a cluster with a Spot node pool; **Retries** controls how often a failed run is retried.
+    - **Runtime secrets** are `{name, value_from}` with a secret name in the AKS Add-ons Key Vault, materialized by the External Secrets Operator.
+    - **Role assignments** are granted to a managed identity the stack creates, which the job's pods sign in as through Workload Identity.
+
+    ## Metrics and logs
+
+    The Metrics tab charts CPU, memory, and restarts of running job pods from Container Insights. Run success and failure counts are not charted. The Logs tab reads container logs from the cluster's Log Analytics workspace.
+
+    ## Learn more
+
+    - [Kubernetes CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/)
+    - [Workload Identity on AKS](https://learn.microsoft.com/azure/aks/workload-identity-overview)

@@ -1,0 +1,84 @@
+# Values an AKS workload inherits from its AKS Cluster reference.
+#
+# Every field the deploy block's `infrastructure` object needs is here, because
+# the deploy resolver has no `ref` scope: cross-module values reach a deploy
+# only as resolved `module.input.*`. Kubernetes API access works like the AKS
+# Add-ons module: a Microsoft Entra token for the runner's managed identity,
+# authorized by the cluster module's Runner cluster admin role assignment, so
+# no kubeconfig, CA bundle or credential is mapped.
+- id: section_azure
+  label: Azure subscription & region
+  type: section
+- id: azure_account_id
+  immutable: true
+  label: Azure account
+  type: string
+  default: << ref.input.azure_account_id >>
+  values: $values:ravion/azure_accounts
+- id: azure_subscription_id
+  immutable: true
+  label: Subscription ID
+  type: string
+  placeholder: 00000000-0000-0000-0000-000000000000
+  required: true
+  default: << ref.stack.output.azure_subscription_id >>
+- id: azure_region
+  immutable: true
+  label: Region
+  type: string
+  default: << ref.input.azure_region >>
+  values: $values:azure/regions
+- id: execution_environment_id
+  label: Terraform execution environment
+  type: string
+  description: Choose one in the cluster's virtual network for a private cluster or one with authorized IP ranges.
+  collapsible: true
+  default: << ref.input.execution_environment_id >>
+  values: $values:ravion/execution_environments
+- id: section_cluster_identity
+  label: Cluster connection
+  type: section
+- id: cluster_name
+  immutable: true
+  label: AKS cluster name
+  type: string
+  placeholder: my-aks-cluster
+  required: true
+  default: << ref.stack.output.cluster_name >>
+- id: resource_group_name
+  immutable: true
+  label: Resource group
+  type: string
+  description: The cluster's resource group. The workload's registry, public IP and identity are created in it.
+  placeholder: my-aks-rg
+  required: true
+  default: << ref.stack.output.resource_group_name >>
+- id: oidc_issuer_url
+  immutable: true
+  label: OIDC issuer URL
+  type: string
+  description: Workload identities trust tokens from this issuer only.
+  collapsible: true
+  required: false
+  default: << ref.stack.output.oidc_issuer_url >>
+- id: kubelet_identity_object_id
+  immutable: true
+  label: Kubelet identity object ID
+  type: string
+  description: Granted AcrPull on the workload's registry.
+  collapsible: true
+  required: false
+  default: << ref.stack.output.kubelet_identity_object_id >>
+- id: logging_enabled
+  label: Container Insights logging
+  type: boolean
+  description: From the selected AKS cluster. Off empties the Logs and Metrics tabs.
+  collapsible: true
+  default: << ref.input.logging_enabled != false >>
+- id: log_analytics_workspace_id
+  label: Log Analytics workspace ID
+  type: string
+  description: Workspace the Logs and Metrics tabs query.
+  collapsible: true
+  required: false
+  default: << ref.stack.output.log_analytics_workspace_id >>
