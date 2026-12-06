@@ -173,7 +173,7 @@ module:
               required: true
               type: string_array
             - collapsible: true
-              description: Stop the step after this many seconds. Leave blank for no limit.
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
               id: timeout_seconds
               label: Timeout (seconds)
               min: 1
@@ -207,7 +207,7 @@ module:
               required: true
               type: string_array
             - collapsible: true
-              description: Stop the step after this many seconds. Leave blank for no limit.
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
               id: timeout_seconds
               label: Timeout (seconds)
               min: 1
@@ -241,7 +241,7 @@ module:
               required: true
               type: string_array
             - collapsible: true
-              description: Stop the step after this many seconds. Leave blank for no limit.
+              description: Stop the step after this many whole seconds. Leave blank for no limit.
               id: timeout_seconds
               label: Timeout (seconds)
               min: 1

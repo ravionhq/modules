@@ -50,7 +50,8 @@ A component is a list of named steps in three phases:
 
 A step runs its `commands` in order as one bash script with
 `set -euo pipefail` and stdin closed, so the phase stops at the first command
-that exits non-zero. `timeout_seconds` stops a step that runs too long.
+that exits non-zero. `timeout_seconds`, in whole seconds, stops a step that runs
+too long.
 
 The module writes each component into one script,
 `gs://<component_bucket>/components/<name>-<hash>.sh`, that runs one phase:

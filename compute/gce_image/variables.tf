@@ -117,10 +117,10 @@ variable "components" {
     condition = alltrue(flatten([
       for c in var.components : [
         for step in concat(c.build_steps, c.validate_steps, c.test_steps) :
-        can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$", step.name)) && length(step.commands) > 0 && (step.timeout_seconds == null ? true : step.timeout_seconds > 0)
+        can(regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$", step.name)) && length(step.commands) > 0 && (step.timeout_seconds == null ? true : step.timeout_seconds >= 1 && floor(step.timeout_seconds) == step.timeout_seconds)
       ]
     ]))
-    error_message = "Each step needs a name of 1-128 letters, numbers, hyphens, or underscores starting with a letter or number, at least one command, and a positive timeout_seconds when one is set."
+    error_message = "Each step needs a name of 1-128 letters, numbers, hyphens, or underscores starting with a letter or number, at least one command, and a timeout_seconds of whole seconds, at least 1, when one is set."
   }
 
   validation {

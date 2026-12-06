@@ -114,7 +114,7 @@ run "defaults" {
   }
 
   assert {
-    condition     = strcontains(local.component_scripts["checks"], "run_step 'Runs' 600 '${base64encode("app --version")}'")
+    condition     = strcontains(local.component_scripts["checks"], "run_step test 'Runs' 600 '${base64encode("app --version")}'")
     error_message = "A test step should run with its timeout."
   }
 
@@ -156,8 +156,10 @@ run "objects_are_named_by_their_script" {
   }
 }
 
+# Applied, not planned: turning project services off plans their removal, and
+# the Compute lookups wait for that until apply.
 run "long_name_and_grants" {
-  command = plan
+  command = apply
 
   variables {
     name                     = "a-very-long-image-builder-name"
@@ -279,4 +281,17 @@ run "rejects_a_zone_outside_the_region" {
   }
 
   expect_failures = [var.zone]
+}
+
+run "rejects_a_fractional_timeout" {
+  command = plan
+
+  variables {
+    components = [{
+      name        = "app"
+      build_steps = [{ name = "A", commands = ["true"], timeout_seconds = 0.5 }]
+    }]
+  }
+
+  expect_failures = [var.components]
 }

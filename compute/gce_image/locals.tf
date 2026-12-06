@@ -60,35 +60,38 @@ locals {
       try(trimspace(c.description), "") == "" ? [] : ["# ${replace(trimspace(c.description), "\n", " ")}"],
       "# Usage: ${c.name}.sh build|validate|test",
       "set -uo pipefail",
-      "phase=\"$${1:-}\"",
       [
+        # A command substitution drops trailing newlines, so the decoded default
+        # ends in a sentinel that is removed after.
         for p in c.parameter_definitions : p.default == null ? "export ${p.name}" :
-        "if [ -z \"$${${p.name}+set}\" ]; then ${p.name}=\"$(printf '%s' '${base64encode(p.default)}' | base64 -d)\"; fi; export ${p.name}"
+        "if [ -z \"$${${p.name}+set}\" ]; then ${p.name}=\"$(printf '%s' '${base64encode(p.default)}' | base64 -d; printf x)\"; ${p.name}=\"$${${p.name}%x}\"; fi; export ${p.name}"
       ],
+      # run_step PHASE NAME TIMEOUT BODY. It keeps its state in positional
+      # parameters, never in named variables, so no component parameter is
+      # overwritten or shadowed on its way to the step.
       "run_step() {",
-      "  local name=\"$1\" timeout=\"$2\" body=\"$3\" file rc",
-      "  file=\"$(mktemp)\"",
-      "  printf '%s' \"$body\" | base64 -d > \"$file\"",
-      "  echo \"gce-image: $phase step $name started\"",
-      "  if [ \"$timeout\" -gt 0 ]; then",
-      "    timeout --kill-after=30 \"$timeout\" bash -euo pipefail \"$file\" < /dev/null",
+      "  set -- \"$1\" \"$2\" \"$3\" \"$4\" \"$(mktemp)\"",
+      "  printf '%s' \"$4\" | base64 -d > \"$5\"",
+      "  echo \"gce-image: $1 step $2 started\"",
+      "  if [ \"$3\" -gt 0 ]; then",
+      "    timeout --kill-after=30 \"$3\" bash -euo pipefail \"$5\" < /dev/null",
       "  else",
-      "    bash -euo pipefail \"$file\" < /dev/null",
+      "    bash -euo pipefail \"$5\" < /dev/null",
       "  fi",
-      "  rc=$?",
-      "  rm -f \"$file\"",
-      "  if [ \"$rc\" -ne 0 ]; then",
-      "    echo \"gce-image: $phase step $name failed with exit $rc\"",
-      "    exit \"$rc\"",
+      "  set -- \"$@\" \"$?\"",
+      "  rm -f \"$5\"",
+      "  if [ \"$6\" -ne 0 ]; then",
+      "    echo \"gce-image: $1 step $2 failed with exit $6\"",
+      "    exit \"$6\"",
       "  fi",
       "}",
-      "case \"$phase\" in",
+      "case \"$${1:-}\" in",
       [
         for phase in ["build", "validate", "test"] : concat(
           ["  ${phase})"],
           length(local.component_phases[c.name][phase]) == 0 ? ["    :"] : [
             for step in local.component_phases[c.name][phase] :
-            "    run_step '${step.name}' ${step.timeout_seconds == null ? 0 : floor(step.timeout_seconds)} '${base64encode(join("\n", step.commands))}'"
+            "    run_step ${phase} '${step.name}' ${step.timeout_seconds == null ? 0 : step.timeout_seconds} '${base64encode(join("\n", step.commands))}'"
           ],
           ["    ;;"],
         )

@@ -71,6 +71,22 @@ COMPONENTS = [
         ],
         "test_steps": [{"name": "Slow", "commands": ["sleep 30"], "timeout_seconds": 1}],
     },
+    {
+        # Parameters named like the script's former internal variables.
+        "name": "names",
+        "parameter_definitions": [
+            {"name": n, "default": f"{n}-value"} for n in ["phase", "name", "timeout", "body", "file", "rc"]
+        ] + [{"name": "Trailing", "default": "v1\n\n"}],
+        "build_steps": [
+            {
+                "name": "Writes",
+                "commands": [
+                    'for v in phase name timeout body file rc; do printf "%s=%s\\n" "$v" "${!v}"; done > "$OUT/names"',
+                    'printf "%s" "$Trailing" > "$OUT/trailing"',
+                ],
+            },
+        ],
+    },
 ]
 
 
@@ -182,6 +198,18 @@ class ComponentScriptTest(unittest.TestCase):
         result = self.run_phase("failing", "test")
         self.assertEqual(result.returncode, 124, result.stdout + result.stderr)
         self.assertIn("gce-image: test step Slow failed with exit 124", result.stdout)
+
+    def test_parameters_named_like_script_internals_reach_the_step(self):
+        result = self.run_phase("names", "build")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        expected = "".join(f"{n}={n}-value\n" for n in ["phase", "name", "timeout", "body", "file", "rc"])
+        self.assertEqual(self.read("names"), expected)
+        self.assertIn("gce-image: build step Writes started", result.stdout)
+
+    def test_a_default_keeps_its_trailing_newlines(self):
+        result = self.run_phase("names", "build")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.read("trailing"), "v1\n\n")
 
     def test_an_unknown_phase_is_refused(self):
         for phase in ["", "deploy"]:
