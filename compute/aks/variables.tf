@@ -119,6 +119,17 @@ variable "cilium_dataplane_enabled" {
   default     = true
 }
 
+variable "internal_load_balancer_subnet_ids" {
+  type        = list(string)
+  description = "Subnets other than the node subnet where workloads may place private load balancer frontends. The control plane identity is granted Network Contributor on each, once for the cluster rather than per workload."
+  default     = []
+
+  validation {
+    condition     = alltrue([for id in var.internal_load_balancer_subnet_ids : can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\\.Network/virtualNetworks/[^/]+/subnets/[^/]+$", id))])
+    error_message = "Each internal_load_balancer_subnet_ids entry must be a subnet resource ID: /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>."
+  }
+}
+
 variable "outbound_type" {
   type        = string
   description = "How nodes reach the internet. Nodes never get public IPs; loadBalancer uses the cluster load balancer's outbound rules. userDefinedRouting and userAssignedNATGateway need vnet_subnet_id with that routing in place."
