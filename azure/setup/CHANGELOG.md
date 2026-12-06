@@ -12,4 +12,5 @@ to install a newer version.
 - A storage account (`rvnlogs` and 17 characters derived from the subscription
   id; Entra ID access only, TLS 1.2, no public blobs) with a private
   `step-logs` container for the output of Azure runner VMs. Blobs are deleted
-  30 days after their last write.
+  30 days after their last write. The read and ops tiers' blob data actions are
+  granted on that container only.

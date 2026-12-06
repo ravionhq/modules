@@ -18,8 +18,10 @@ of managed identities this module creates in the `ravion` resource group.
   `ravion-sandbox-host`), and Managed Identity Operator on exactly those for
   the tiers that create the VMs.
 - A storage account (`rvnlogs...`) with a private `step-logs` container for
-  the output of Ravion's runner VMs, readable and writable only through the
-  read and ops tiers' roles. Logs are deleted after 30 days.
+  the output of Ravion's runner VMs. The read and ops tiers may read and
+  append blobs in that container only: their data actions are in roles
+  assigned on the container, not on the subscription. Logs are deleted after
+  30 days.
 - A report to Ravion with the tenant and the identities' client ids. Ravion
   then signs in as every tier and checks its permissions before it marks the
   subscription connected.

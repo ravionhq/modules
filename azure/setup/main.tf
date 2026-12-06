@@ -28,6 +28,15 @@ locals {
   # Tiers whose custom role holds at least one action: the tiers with
   # purposes.
   role_tiers = { for name, tier in local.tiers : name => tier if length(tier.actions) + length(tier.data_actions) > 0 }
+  # A tier's actions are granted on the subscription, its data actions only on
+  # the step-logs container (the catalog's data actions are all step log blob
+  # operations, which purposegen enforces): a role with blob data actions on
+  # the subscription would reach every blob in it.
+  subscription_role_tiers = { for name, tier in local.role_tiers : name => tier if length(tier.actions) > 0 }
+  step_log_role_tiers     = { for name, tier in local.role_tiers : name => tier if length(tier.data_actions) > 0 }
+  # The step-logs container's Resource Manager id, the scope of the step log
+  # roles (azureverify lists the tiers' permissions there).
+  step_logs_scope = "${azurerm_storage_account.logs.id}/blobServices/default/containers/${azurerm_storage_container.step_logs.name}"
 
   # One federated identity credential per (tier, caller): a token for a tier
   # names it and the Ravion service in its subject, so it signs in as that
@@ -85,22 +94,21 @@ resource "azurerm_user_assigned_identity" "tier" {
 }
 
 resource "azurerm_role_definition" "tier" {
-  for_each = local.role_tiers
+  for_each = local.subscription_role_tiers
 
   name        = "ravion-${each.key}-${local.connection_id}"
   scope       = local.subscription
   description = "Ravion ${each.key} tier, setup ${local.setup_version}: ${each.value.description}"
 
   permissions {
-    actions      = each.value.actions
-    data_actions = each.value.data_actions
+    actions = each.value.actions
   }
 
   assignable_scopes = [local.subscription]
 }
 
 resource "azurerm_role_assignment" "tier" {
-  for_each = local.role_tiers
+  for_each = local.subscription_role_tiers
 
   scope              = local.subscription
   role_definition_id = azurerm_role_definition.tier[each.key].role_definition_resource_id
@@ -167,7 +175,7 @@ resource "azurerm_role_assignment" "assign" {
 # step-logs container and reads it back for the logs view. The name is derived
 # from the subscription so Ravion needs no record of it
 # (shared-go/adapters/azure/azurelogs.AccountName). Access is Entra ID only,
-# through the read and ops tiers' data actions.
+# through the read and ops tiers' step log roles on the container.
 resource "azurerm_storage_account" "logs" {
   name                            = "rvnlogs${substr(sha256(lower(var.subscription_id)), 0, 17)}"
   resource_group_name             = azurerm_resource_group.ravion.name
@@ -210,6 +218,32 @@ resource "azurerm_storage_management_policy" "logs" {
   }
 }
 
+# A tier's data actions, granted on the step-logs container only. Custom
+# roles cannot be assignable at a single resource, so the role is assignable
+# in the ravion resource group and assigned on the container.
+resource "azurerm_role_definition" "step_logs" {
+  for_each = local.step_log_role_tiers
+
+  name        = "ravion-${each.key}-step-logs-${local.connection_id}"
+  scope       = local.subscription
+  description = "Ravion ${each.key} tier, setup ${local.setup_version}: step log blobs in the step-logs container."
+
+  permissions {
+    data_actions = each.value.data_actions
+  }
+
+  assignable_scopes = [azurerm_resource_group.ravion.id]
+}
+
+resource "azurerm_role_assignment" "step_logs" {
+  for_each = local.step_log_role_tiers
+
+  scope              = local.step_logs_scope
+  role_definition_id = azurerm_role_definition.step_logs[each.key].role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.tier[each.key].principal_id
+  principal_type     = "ServicePrincipal"
+}
+
 # ---- Report the setup to Ravion ----------------------------------------------
 
 locals {
@@ -244,10 +278,10 @@ resource "terraform_data" "callback" {
 
   depends_on = [
     azurerm_role_assignment.tier,
+    azurerm_role_assignment.step_logs,
     azurerm_federated_identity_credential.tier,
     azurerm_role_assignment.assign,
     azurerm_role_assignment.runner,
     azurerm_role_assignment.sandbox_host,
-    azurerm_storage_container.step_logs,
   ]
 }
