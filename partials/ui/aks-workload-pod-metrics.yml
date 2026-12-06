@@ -1,0 +1,42 @@
+# Pod charts for an AKS workload, read with KQL from the cluster's Log
+# Analytics workspace.
+#
+# They use the Perf and KubePodInventory tables Container Insights fills when
+# the AKS Cluster module's logging is on, rather than Prometheus series: the
+# cluster module does not turn on Azure Monitor managed Prometheus, so those
+# would be empty. Perf names a container InstanceName
+# <cluster ID>/<pod UID>/<container>, so each query first finds this
+# workload's containers in KubePodInventory. Pods are matched by name the same
+# way as the Logs tab (./aks-workload-logs.yml). Container Insights collects
+# no per-pod network counters, so unlike GKE there are no network charts.
+#
+# PLATFORM DEPENDENCY: there is no `log_analytics` metric source yet (EKS uses
+# `amp`). Modeled on the AMP source: an Azure account and workspace plus a KQL
+# query returning a TimeGenerated and value column.
+- id: cpu_usage
+  name: CPU (% of request)
+  type: line
+  source:
+    type: log_analytics
+    azure_account_id: << module.input.azure_account_id >>
+    workspace_id: << module.input.log_analytics_workspace_id >>
+    unit: percent
+    query: 'let instances = KubePodInventory | where ClusterId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>" and Namespace == "<< module.input.namespace >>" and Name matches regex "^<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?$" | distinct Instance = strcat(ClusterId, "/", ContainerName); Perf | where ObjectName == "K8SContainer" and CounterName in ("cpuUsageNanoCores", "cpuRequestNanoCores") and InstanceName in~ (instances) | summarize Usage = avgif(CounterValue, CounterName == "cpuUsageNanoCores"), Request = avgif(CounterValue, CounterName == "cpuRequestNanoCores") by bin(TimeGenerated, 1m), InstanceName | where Request > 0 | summarize value = 100 * avg(Usage / Request) by bin(TimeGenerated, 1m)'
+- id: memory_working_set
+  name: Memory used
+  type: line
+  source:
+    type: log_analytics
+    azure_account_id: << module.input.azure_account_id >>
+    workspace_id: << module.input.log_analytics_workspace_id >>
+    unit: bytes
+    query: 'let instances = KubePodInventory | where ClusterId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>" and Namespace == "<< module.input.namespace >>" and Name matches regex "^<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?$" | distinct Instance = strcat(ClusterId, "/", ContainerName); Perf | where ObjectName == "K8SContainer" and CounterName == "memoryWorkingSetBytes" and InstanceName in~ (instances) | summarize Used = avg(CounterValue) by bin(TimeGenerated, 1m), InstanceName | summarize value = sum(Used) by bin(TimeGenerated, 1m)'
+- id: container_restarts
+  name: Container restarts
+  type: line
+  source:
+    type: log_analytics
+    azure_account_id: << module.input.azure_account_id >>
+    workspace_id: << module.input.log_analytics_workspace_id >>
+    unit: count
+    query: 'KubePodInventory | where ClusterId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>" and Namespace == "<< module.input.namespace >>" and Name matches regex "^<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?$" | summarize Restarts = max(ContainerRestartCount) by bin(TimeGenerated, 5m), ContainerName | order by ContainerName asc, TimeGenerated asc | extend Increase = iff(prev(ContainerName) == ContainerName, max_of(Restarts - prev(Restarts), 0), 0) | summarize value = sum(Increase) by TimeGenerated'

@@ -1,0 +1,26 @@
+# Terraform variables shared by every AKS workload stack. All of them point at
+# the compute/aks_service root module; web adds the load balancer variables on
+# top.
+#
+# The container registry exists only for the Dockerfile and Railpack build
+# sources. On the image_registry path nothing is built here.
+...overrides: << module.input.advanced_terraform_variables >>
+name: << module.input.name >>
+azure_subscription_id: << module.input.azure_subscription_id >>
+location: << module.input.azure_region >>
+resource_group_name: << module.input.resource_group_name >>
+container_registry_creation_enabled: << module.input.build_source == "dockerfile" || module.input.build_source == "railpack" >>
+container_registry_name: << module.input.container_registry_name >>
+container_registry_sku: << module.input.container_registry_sku || "Basic" >>
+container_registry_max_image_count: '<< module.input.container_registry_max_image_count != nil ? module.input.container_registry_max_image_count : 100 >>'
+kubelet_identity_object_id: << module.input.kubelet_identity_object_id >>
+# Destroying the stack uninstalls the workload's Helm release first, under the
+# same identity the deploy installs it with.
+workload_release_cleanup_enabled: true
+cluster_name: << module.input.cluster_name >>
+release_name: << module.input.name >>
+release_namespace: << module.input.namespace >>
+oidc_issuer_url: << module.input.oidc_issuer_url >>
+workload_identity_role_assignments: '<< module.input.workload_identity_role_assignments != nil ? module.input.workload_identity_role_assignments : [] >>'
+tags:
+  $include: ./ravion-tags.yml

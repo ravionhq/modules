@@ -1,0 +1,78 @@
+{{/*
+Load balancer exposure through the AKS cloud provider.
+
+The workload gets its own Service of type LoadBalancer, which AKS programs as
+a frontend and rule on the cluster's Standard Azure Load Balancer, pinned to
+the address the compute/aks_service stack reserved so the address is known
+before the first deploy and survives the Service being recreated:
+
+  public    loadBalancer.publicIpName: a Standard static public IP in
+            loadBalancer.resourceGroup (the cluster's control plane identity
+            holds Network Contributor on it).
+  internal  loadBalancer.privateIpAddress: a static private IP in
+            loadBalancer.internalSubnet, a subnet of the cluster's virtual
+            network, on the cluster's internal load balancer.
+
+externalTrafficPolicy Local sends load balancer traffic only to nodes running
+a ready pod and keeps the client's source IP, so the NetworkPolicy allow-list
+and the application see real clients. The load balancer is layer 4: TLS, host
+and path routing belong to the application. Nothing renders unless
+loadBalancer.enabled.
+*/}}
+{{- if .Values.loadBalancer.enabled }}
+{{- $lb := .Values.loadBalancer }}
+{{- if and $lb.internal (or $lb.publicIpName $lb.resourceGroup) }}
+{{- fail "loadBalancer.publicIpName and loadBalancer.resourceGroup apply only to a public load balancer; use loadBalancer.privateIpAddress and loadBalancer.internalSubnet with loadBalancer.internal" }}
+{{- end }}
+{{- if and (not $lb.internal) (or $lb.privateIpAddress $lb.internalSubnet) }}
+{{- fail "loadBalancer.privateIpAddress and loadBalancer.internalSubnet apply only to an internal load balancer (loadBalancer.internal: true)" }}
+{{- end }}
+{{- $annotations := deepCopy (default dict $lb.annotations) }}
+{{- if $lb.internal }}
+{{- $_ := set $annotations "service.beta.kubernetes.io/azure-load-balancer-internal" "true" }}
+{{- with $lb.internalSubnet }}
+{{- $_ := set $annotations "service.beta.kubernetes.io/azure-load-balancer-internal-subnet" . }}
+{{- end }}
+{{- with $lb.privateIpAddress }}
+{{- $_ := set $annotations "service.beta.kubernetes.io/azure-load-balancer-ipv4" . }}
+{{- end }}
+{{- else }}
+{{- with $lb.publicIpName }}
+{{- $_ := set $annotations "service.beta.kubernetes.io/azure-pip-name" . }}
+{{- end }}
+{{- with $lb.resourceGroup }}
+{{- $_ := set $annotations "service.beta.kubernetes.io/azure-load-balancer-resource-group" . }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ printf "%s-lb" (include "rvn-aks-web.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "rvn-aks-web.labels" . | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  {{- with $lb.sourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if $lb.sessionAffinity }}
+  sessionAffinity: {{ $lb.sessionAffinity }}
+  {{- end }}
+  ports:
+    - name: http
+      port: {{ $lb.port }}
+      targetPort: {{ .Values.service.targetPort | default "http" }}
+      protocol: TCP
+  selector:
+    {{- if .Values.spotBurst.enabled }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    {{- else }}
+    {{- include "rvn-aks-web.selectorLabels" . | nindent 4 }}
+    {{- end }}
+{{- end }}

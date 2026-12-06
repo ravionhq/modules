@@ -19,6 +19,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `cdn/`        | `cloudfront`      | AWS CloudFront distributions with origins, cache behaviors, and edge redirects (includes `rvn-cloudfront` module definition) | v1.0.0  |
 | `compute/`    | `aks`             | AKS cluster in a connected Azure subscription: Azure CNI Overlay with Cilium, nodes without public IPs, Workload Identity, Microsoft Entra ID authentication with cluster-scoped Azure RBAC and local accounts disabled, a user-assigned control plane identity, an autoscaled system node pool plus On-demand or Spot pools, automatic upgrades with an optional maintenance window, optional KMS Secrets encryption and Key Vault secrets provider, and Container Insights logging (includes `rvn-aks-cluster` module definition) | Unreleased |
 | `compute/`    | `aks/addons`      | Selectable AKS add-ons: KEDA, cert-manager, and the External Secrets Operator reading Azure Key Vault as a per-cluster managed identity through Workload Identity, with a namespace-restricted ClusterSecretStore (includes `rvn-aks-addons` module definition) | Unreleased |
+| `compute/`    | `aks_service`     | Azure side of an AKS workload: optional Azure Container Registry with AcrPull for the cluster and a daily tag cleanup task, a reserved static public IP for the workload's LoadBalancer Service, a per-stack user-assigned managed identity federated with the release's Kubernetes service account through Workload Identity and holding its Azure role assignments, and Helm release teardown on destroy (includes the `rvn-aks-web`, `rvn-aks-worker`, `rvn-aks-cron`, and `rvn-aks-chart` module definitions) | Unreleased |
 | `compute/`    | `ami`             | EC2 Image Builder build infrastructure for AMIs released by deploys: steps, document, or existing components with content-hashed names, a build instance role, and a build-region distribution configuration; each deploy builds the AMI, copies it to every region, tags it, publishes it when asked, and retires older images (includes `rvn-aws-ami` module definition) | Unreleased |
 | `compute/`    | `app_cluster`     | Where apps deployed with `ravion deploy` are served from, on an existing execution environment's sandbox pool: an internet-facing Network Load Balancer with a Ravion-managed wildcard domain and certificate, and custom wildcard domains, in front of a Ravion-run router, with the router's security group, IAM role and instance profile (includes `rvn-aws-app-cluster` module definition) | Unreleased |
 | `compute/`    | `autoscaling`     | AWS Auto Scaling groups with optional generated names for safe replacement | v1.0.0  |
@@ -71,7 +72,10 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | ---------- | ---- | ------- | ----------- |
 | `rvn-acm-certificate` | ACM Certificate | v1.1.2 | `security/acm_certificate/` |
 | `rvn-aks-addons` | AKS Add-ons | v0.1.0 | `compute/aks/addons/` |
+| `rvn-aks-chart` | AKS Helm Chart | v0.1.0 | `compute/aks_service/` |
 | `rvn-aks-cluster` | AKS Cluster | v0.1.0 | `compute/aks/` |
+| `rvn-aks-web` | AKS Web Service | v0.1.0 | `compute/aks_service/` |
+| `rvn-aks-worker` | AKS Worker | v0.1.0 | `compute/aks_service/` |
 | `rvn-aurora` | Aurora Database | v1.7.0 | `database/aurora/` |
 | `rvn-aws-alb` | AWS Application Load Balancer | v1.6.0 | `networking/alb/` |
 | `rvn-aws-alternat` | alterNAT | v0.2.1 | `networking/alternat/` |

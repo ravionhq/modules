@@ -1,0 +1,24 @@
+# Azure Monitor Logs source for an AKS workload's containers.
+#
+# PLATFORM DEPENDENCY: there is no `log_analytics` log source yet (EKS uses
+# `eks_loki` and `cloudwatch`). Modeled on the CloudWatch source: an Azure
+# account plus a KQL query against the cluster's Log Analytics workspace.
+# Container Insights, which the AKS Cluster module turns on with logging,
+# ships container stdout and stderr to the ContainerLogV2 table. Pods are
+# matched by name: the workload name, an optional -spot (the Spot burst
+# Deployment), then the ReplicaSet hash or Job suffix and the random pod
+# suffix, so another workload whose name merely starts with this one (api and
+# api-worker) has one segment too many.
+id: workload_logs
+name: Containers
+enabled: << module.input.logging_enabled != false && module.input.log_analytics_workspace_id != nil >>
+source:
+  type: log_analytics
+  azure_account_id: << module.input.azure_account_id >>
+  workspace_id: << module.input.log_analytics_workspace_id >>
+  query: >-
+    ContainerLogV2
+    | where _ResourceId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>"
+    | where PodNamespace == "<< module.input.namespace >>"
+    | where PodName matches regex "^<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?$"
+    | project TimeGenerated, PodName, ContainerName, LogSource, LogMessage

@@ -1,0 +1,14 @@
+apiVersion: v2
+name: rvn-aks-web
+description: Ravion application chart for a long-running HTTP workload on AKS — Deployment, Service, Workload Identity service account, optional HPA, PodDisruptionBudget and KEDA Spot burst, and an optional Azure load balancer Service.
+type: application
+version: 0.1.0
+kubeVersion: ">=1.29.0-0"
+keywords:
+  - ravion
+  - flightcontrol
+  - aks
+  - web
+maintainers:
+  - name: Flightcontrol
+    url: https://www.flightcontrol.dev/

@@ -1,0 +1,35 @@
+{{/*
+ClusterIP Service. In-cluster callers reach the workload through it at a
+stable name. Load balancer exposure is a separate Service (loadbalancer.yaml),
+so turning the load balancer on or off never changes this Service's type or
+its cluster IP.
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rvn-aks-web.fullname" . }}
+  labels:
+    {{- include "rvn-aks-web.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  {{- with .Values.service.trafficDistribution }}
+  trafficDistribution: {{ . }}
+  {{- end }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.targetPort | default "http" }}
+      protocol: TCP
+      {{- with .Values.service.appProtocol }}
+      appProtocol: {{ . }}
+      {{- end }}
+  selector:
+    {{- if .Values.spotBurst.enabled }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    {{- else }}
+    {{- include "rvn-aks-web.selectorLabels" . | nindent 4 }}
+    {{- end }}

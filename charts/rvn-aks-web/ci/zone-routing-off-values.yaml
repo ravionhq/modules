@@ -1,0 +1,9 @@
+# Zone-local routing switched off: even spread across zones, no default
+# topologySpreadConstraint.
+image:
+  repository: demoregistry.azurecr.io/demo-web
+  tag: v1.2.3
+topologySpread:
+  enabled: false
+service:
+  trafficDistribution: ""

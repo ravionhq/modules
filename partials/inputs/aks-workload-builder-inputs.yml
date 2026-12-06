@@ -1,0 +1,70 @@
+# Builder and container registry inputs shared by rvn-aks-web, rvn-aks-worker,
+# and rvn-aks-cron. Hidden on the image_registry path: nothing is built, so
+# there is no builder to place and no registry to manage.
+- id: section_builder_config
+  label: Builder config
+  type: section
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
+- id: build_execution_environment_id
+  label: Builder execution environment
+  type: string
+  description: Blank uses the Terraform execution environment.
+  collapsible: true
+  required: false
+  values: $values:ravion/execution_environments
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
+- id: section_container_registry
+  label: Image registry lifecycle
+  type: section
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
+- id: container_registry_name
+  label: Registry name
+  type: string
+  description: Unique across Azure. Blank uses the service name without hyphens plus a short hash. Changing it replaces the registry.
+  placeholder: myservice
+  collapsible: true
+  required: false
+  patterns:
+    - message: 5-50 letters and numbers.
+      pattern: ^[a-zA-Z0-9]{5,50}$
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
+- id: container_registry_sku
+  label: Registry tier
+  type: string
+  description: Premium adds private endpoints, geo-replication and zone redundancy.
+  collapsible: true
+  default: Basic
+  values:
+    - label: Basic
+      value: Basic
+    - label: Standard
+      value: Standard
+    - label: Premium
+      value: Premium
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
+- id: container_registry_max_image_count
+  label: Images kept
+  type: number
+  description: A daily registry task deletes older tags.
+  collapsible: true
+  min: 1
+  default: 100
+  show_when:
+    build_source:
+      - dockerfile
+      - railpack
