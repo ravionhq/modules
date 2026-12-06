@@ -34,13 +34,6 @@ module:
           label: Region
           type: string
           values: $values:gcp/regions
-        - collapsible: true
-          default: << ref.input.execution_environment_id >>
-          description: Execution environment used by OpenTofu. Choose one in the cluster's VPC when the cluster's DNS endpoint is closed to outside traffic.
-          id: execution_environment_id
-          label: Terraform execution environment
-          type: string
-          values: $values:ravion/execution_environments
         - id: section_cluster
           label: Cluster details
           type: section

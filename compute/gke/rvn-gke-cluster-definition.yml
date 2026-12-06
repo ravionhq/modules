@@ -10,12 +10,6 @@ module:
   inputs:
     - $include: ../../partials/inputs/gcp-account.yml
     - $include: ../../partials/inputs/gcp-region.yml
-    - collapsible: true
-      description: Override the execution environment for Terraform runners. Must use the same GCP account as selected above.
-      id: execution_environment_id
-      label: Terraform execution environment
-      type: string
-      values: $values:ravion/execution_environments
     - id: section_network
       label: Network
       type: section
