@@ -15,7 +15,10 @@ this module owns what lives outside the cluster:
   the load balancer URL is known before the first deploy. A private load
   balancer uses the cluster's internal load balancer in a subnet of the
   cluster's virtual network, on a static private IP the module checks belongs
-  to the subnet;
+  to the subnet. A subnet other than the node subnet gets Network Contributor
+  for the control plane identity. When the public IP is removed or replaced,
+  the release is uninstalled first so Azure can delete it; the next deploy
+  installs it again;
 - a **Workload Identity** user-assigned managed identity per stack, holding
   the workload's Azure role assignments, with a federated identity credential
   that trusts the release's Kubernetes service account as issued by the
@@ -95,7 +98,8 @@ module's **Runner cluster admin** role assignment.
 | load_balancer_domain_name_label | DNS label of the public IP | `string` | `null` | no |
 | load_balancer_subnet_id | Subnet of an internal frontend | `string` | `null` | no |
 | load_balancer_private_ip_address | Static private IP of an internal frontend | `string` | `null` | no |
-| cluster_control_plane_principal_id | Control plane identity, granted Network Contributor on the public IP | `string` | `null` | no |
+| cluster_node_subnet_id | The cluster's node subnet; a private load balancer in any other subnet gets its own Network Contributor grant | `string` | `null` | no |
+| cluster_control_plane_principal_id | Control plane identity, granted Network Contributor on the public IP or on a non-node load balancer subnet | `string` | `null` | no |
 | container_registry_creation_enabled | Create an Azure Container Registry | `bool` | `false` | no |
 | container_registry_name | Registry name; defaults to name plus a hash | `string` | `null` | no |
 | container_registry_sku | `Basic`, `Standard` or `Premium` | `string` | `"Basic"` | no |

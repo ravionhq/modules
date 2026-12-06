@@ -39,6 +39,7 @@ resource "terraform_data" "workload_release" {
     azurerm_container_registry_task.cleanup,
     azurerm_public_ip.load_balancer,
     azurerm_role_assignment.load_balancer_public_ip,
+    azurerm_role_assignment.load_balancer_subnet,
     azurerm_user_assigned_identity.workload,
     azurerm_federated_identity_credential.workload,
     azurerm_role_assignment.workload,
@@ -61,6 +62,11 @@ resource "terraform_data" "workload_release" {
     cluster_name      = var.cluster_name
     release_name      = var.release_name
     release_namespace = var.release_namespace
+    # The LoadBalancer Service holds the public IP, and Azure refuses to
+    # delete an attached IP. When the IP is removed or replaced (a scheme
+    # change, for one), replacing this resource uninstalls the release first;
+    # the next deploy installs it again with the new address.
+    public_ip_id = one(azurerm_public_ip.load_balancer[*].id)
   }
 
   lifecycle {

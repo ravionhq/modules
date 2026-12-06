@@ -247,8 +247,8 @@ run "external_load_balancer_reserves_a_public_ip" {
   }
 
   assert {
-    condition     = azurerm_public_ip.load_balancer[0].name == "pip-web" && azurerm_public_ip.load_balancer[0].sku == "Standard" && azurerm_public_ip.load_balancer[0].allocation_method == "Static"
-    error_message = "A public load balancer uses a Standard static public IP named after the workload."
+    condition     = can(regex("^pip-web-[0-9a-f]{6}$", azurerm_public_ip.load_balancer[0].name)) && azurerm_public_ip.load_balancer[0].sku == "Standard" && azurerm_public_ip.load_balancer[0].allocation_method == "Static"
+    error_message = "A public load balancer uses a Standard static public IP named after the workload and its placement."
   }
 
   assert {
@@ -257,7 +257,7 @@ run "external_load_balancer_reserves_a_public_ip" {
   }
 
   assert {
-    condition     = output.load_balancer_public_ip_name == "pip-web" && output.load_balancer_resource_group_name == "aks-rg"
+    condition     = output.load_balancer_public_ip_name == azurerm_public_ip.load_balancer[0].name && output.load_balancer_resource_group_name == "aks-rg"
     error_message = "The chart pins its Service to the IP by name and resource group."
   }
 
@@ -305,6 +305,7 @@ run "internal_load_balancer_uses_a_static_private_ip_in_the_subnet" {
   variables {
     load_balancer_scheme             = "internal"
     load_balancer_subnet_id          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    cluster_node_subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
     load_balancer_private_ip_address = "10.240.0.250"
   }
 
@@ -319,12 +320,73 @@ run "internal_load_balancer_uses_a_static_private_ip_in_the_subnet" {
   }
 }
 
+run "public_ip_names_differ_between_namespaces" {
+  command = plan
+
+  variables {
+    load_balancer_scheme               = "external"
+    cluster_name                       = "aks-a"
+    release_namespace                  = "shop-staging"
+    cluster_control_plane_principal_id = "44444444-4444-4444-4444-444444444444"
+  }
+
+  # sha256("<subscription>/aks-rg/aks-a/shop-staging/web") starts with bded0e;
+  # shop-prod's is 4f97c2.
+  assert {
+    condition     = azurerm_public_ip.load_balancer[0].name == "pip-web-bded0e"
+    error_message = "The same workload name in another namespace must get its own public IP name in the shared resource group."
+  }
+}
+
+run "internal_load_balancer_in_the_node_subnet_needs_no_grant" {
+  command = plan
+
+  variables {
+    load_balancer_scheme    = "internal"
+    load_balancer_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    cluster_node_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.load_balancer_subnet) == 0
+    error_message = "rvn-aks-cluster already grants the node subnet, whatever the ID's case; a second identical grant fails in Azure."
+  }
+}
+
+run "internal_load_balancer_in_another_subnet_grants_the_control_plane" {
+  command = plan
+
+  variables {
+    load_balancer_scheme               = "internal"
+    load_balancer_subnet_id            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"
+    cluster_node_subnet_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    cluster_control_plane_principal_id = "44444444-4444-4444-4444-444444444444"
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.load_balancer_subnet[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb" && azurerm_role_assignment.load_balancer_subnet[0].role_definition_name == "Network Contributor" && azurerm_role_assignment.load_balancer_subnet[0].principal_id == "44444444-4444-4444-4444-444444444444"
+    error_message = "AKS creates the frontend in a non-node subnet as the control plane identity, which needs Network Contributor there."
+  }
+}
+
+run "internal_load_balancer_in_another_subnet_requires_the_control_plane_identity" {
+  command = plan
+
+  variables {
+    load_balancer_scheme    = "internal"
+    load_balancer_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"
+  }
+
+  expect_failures = [azurerm_role_assignment.load_balancer_subnet]
+}
+
 run "internal_load_balancer_ip_must_be_in_the_subnet" {
   command = plan
 
   variables {
     load_balancer_scheme             = "internal"
     load_balancer_subnet_id          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    cluster_node_subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
     load_balancer_private_ip_address = "10.9.0.5"
   }
 
@@ -384,5 +446,26 @@ run "release_cleanup_records_the_release" {
   assert {
     condition     = terraform_data.workload_release[0].input.cluster_name == "aks-a" && terraform_data.workload_release[0].input.release_namespace == "shop-prod" && terraform_data.workload_release[0].input.client_id == "33333333-3333-3333-3333-333333333333"
     error_message = "The teardown captures the cluster, the release and the runner identity at apply time."
+  }
+
+  assert {
+    condition     = terraform_data.workload_release[0].triggers_replace.public_ip_id == null
+    error_message = "Without a public IP the release is not tied to one."
+  }
+}
+
+run "release_cleanup_is_tied_to_the_public_ip" {
+  command = plan
+
+  variables {
+    workload_release_cleanup_enabled   = true
+    cluster_name                       = "aks-a"
+    load_balancer_scheme               = "external"
+    cluster_control_plane_principal_id = "44444444-4444-4444-4444-444444444444"
+  }
+
+  assert {
+    condition     = contains(keys(terraform_data.workload_release[0].triggers_replace), "public_ip_id")
+    error_message = "Removing or replacing the public IP must replace the teardown resource, so the release lets go of the IP before Azure deletes it."
   }
 }

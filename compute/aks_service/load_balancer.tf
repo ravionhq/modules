@@ -16,18 +16,29 @@
 #             the cluster's virtual network (azure-load-balancer-internal-subnet),
 #             on load_balancer_private_ip_address when set
 #             (azure-load-balancer-ipv4). Azure has no reservation for a private
-#             IP, so the stack checks it belongs to the subnet instead.
+#             IP, so the stack checks it belongs to the subnet instead. A
+#             subnet other than the node subnet (cluster_node_subnet_id) gets
+#             its own Network Contributor grant for the control plane identity.
 ################################################################################
 
 locals {
   load_balancer_enabled = var.load_balancer_scheme != null
 
-  load_balancer_public_ip_name = "pip-${var.name}"
+  # Includes the placement hash: workloads of the same name in another
+  # namespace or cluster can share the resource group.
+  load_balancer_public_ip_name = "pip-${var.name}-${local.placement_hash}"
 
   load_balancer_subnet_parts = var.load_balancer_subnet_id == null ? [] : regex("(?i)/resourceGroups/([^/]+)/providers/Microsoft\\.Network/virtualNetworks/([^/]+)/subnets/([^/]+)$", var.load_balancer_subnet_id)
   load_balancer_subnet_name  = var.load_balancer_scheme == "internal" ? try(local.load_balancer_subnet_parts[2], null) : null
 
   load_balancer_private_ip_address = var.load_balancer_scheme == "internal" ? var.load_balancer_private_ip_address : null
+
+  # rvn-aks-cluster grants the control plane identity Network Contributor on
+  # the node subnet only, so a frontend in any other subnet needs its own grant.
+  load_balancer_subnet_grant_enabled = (
+    var.load_balancer_scheme == "internal" && var.load_balancer_subnet_id != null &&
+    lower(coalesce(var.cluster_node_subnet_id, "-")) != lower(coalesce(var.load_balancer_subnet_id, "-"))
+  )
 
   load_balancer_address = (
     var.load_balancer_scheme == "external" ? one(azurerm_public_ip.load_balancer[*].ip_address) :
@@ -80,6 +91,22 @@ resource "azurerm_role_assignment" "load_balancer_public_ip" {
     precondition {
       condition     = var.cluster_control_plane_principal_id != null
       error_message = "A public load balancer needs cluster_control_plane_principal_id (rvn-aks-cluster's control_plane_identity_principal_id output): AKS attaches the public IP as the cluster's control plane identity."
+    }
+  }
+}
+
+resource "azurerm_role_assignment" "load_balancer_subnet" {
+  count = local.load_balancer_subnet_grant_enabled ? 1 : 0
+
+  scope                = var.load_balancer_subnet_id
+  role_definition_name = "Network Contributor"
+  principal_id         = var.cluster_control_plane_principal_id
+  principal_type       = "ServicePrincipal"
+
+  lifecycle {
+    precondition {
+      condition     = var.cluster_control_plane_principal_id != null
+      error_message = "A private load balancer outside the cluster's node subnet needs cluster_control_plane_principal_id (rvn-aks-cluster's control_plane_identity_principal_id output): AKS creates the frontend in that subnet as the cluster's control plane identity."
     }
   }
 }

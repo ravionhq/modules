@@ -120,7 +120,7 @@ module:
         load_balancer: private
       patterns:
         - message: A subnet resource ID, such as /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>.
-          pattern: (?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.Network/virtualNetworks/[^/]+/subnets/[^/]+$
+          pattern: ^/[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+/[Rr][Ee][Ss][Oo][Uu][Rr][Cc][Ee][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+/[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Nn][Ee][Tt][Ww][Oo][Rr][Kk]/[Vv][Ii][Rr][Tt][Uu][Aa][Ll][Nn][Ee][Tt][Ww][Oo][Rr][Kk][Ss]/[^/]+/[Ss][Uu][Bb][Nn][Ee][Tt][Ss]/[^/]+$
     - id: load_balancer_private_ip_address
       label: Private IP address
       type: string
@@ -378,6 +378,7 @@ module:
             load_balancer_domain_name_label: '<< module.input.load_balancer == "public" ? module.input.load_balancer_domain_name_label : nil >>'
             load_balancer_subnet_id: '<< module.input.load_balancer == "private" ? (module.input.load_balancer_subnet_id || module.input.vnet_subnet_id) : nil >>'
             load_balancer_private_ip_address: '<< module.input.load_balancer == "private" ? module.input.load_balancer_private_ip_address : nil >>'
+            cluster_node_subnet_id: << module.input.vnet_subnet_id >>
             cluster_control_plane_principal_id: << module.input.control_plane_identity_principal_id >>
   build:
     $include: ../../partials/build/aks-workload-image-build.yml

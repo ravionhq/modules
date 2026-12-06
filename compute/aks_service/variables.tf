@@ -180,9 +180,15 @@ variable "load_balancer_private_ip_address" {
   }
 }
 
+variable "cluster_node_subnet_id" {
+  type        = string
+  description = "The cluster's node subnet (rvn-aks-cluster's vnet_subnet_id), where the cluster's control plane identity already has Network Contributor. A private load balancer in any other subnet grants that identity Network Contributor on its subnet. Null on a cluster with an AKS-managed virtual network."
+  default     = null
+}
+
 variable "cluster_control_plane_principal_id" {
   type        = string
-  description = "Object ID of the cluster's control plane identity (rvn-aks-cluster's control_plane_identity_principal_id output), granted Network Contributor on the public IP so AKS can attach it. Required when load_balancer_scheme is external."
+  description = "Object ID of the cluster's control plane identity (rvn-aks-cluster's control_plane_identity_principal_id output), granted Network Contributor on the public IP, or on a private load balancer subnet other than the node subnet, so AKS can use them. Required in those cases."
   default     = null
 }
 

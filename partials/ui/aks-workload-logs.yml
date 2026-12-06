@@ -5,10 +5,10 @@
 # account plus a KQL query against the cluster's Log Analytics workspace.
 # Container Insights, which the AKS Cluster module turns on with logging,
 # ships container stdout and stderr to the ContainerLogV2 table. Pods are
-# matched by name: the workload name, an optional -spot (the Spot burst
-# Deployment), then the ReplicaSet hash or Job suffix and the random pod
-# suffix, so another workload whose name merely starts with this one (api and
-# api-worker) has one segment too many.
+# selected through KubePodInventory by the app.kubernetes.io/instance label,
+# which the rvn-aks charts set to the release name (the workload name) on
+# every pod, Spot burst ones included. Matching pod names instead would mix in
+# another workload whose name extends this one, such as api and api-spot.
 id: workload_logs
 name: Containers
 enabled: << module.input.logging_enabled != false && module.input.log_analytics_workspace_id != nil >>
@@ -17,8 +17,13 @@ source:
   azure_account_id: << module.input.azure_account_id >>
   workspace_id: << module.input.log_analytics_workspace_id >>
   query: >-
+    let pods = KubePodInventory
+    | where ClusterId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>"
+    | where Namespace == "<< module.input.namespace >>"
+    | where tostring(parse_json(PodLabel)[0]["app.kubernetes.io/instance"]) == "<< module.input.name >>"
+    | distinct Name;
     ContainerLogV2
     | where _ResourceId =~ "/subscriptions/<< module.input.azure_subscription_id >>/resourceGroups/<< module.input.resource_group_name >>/providers/Microsoft.ContainerService/managedClusters/<< module.input.cluster_name >>"
     | where PodNamespace == "<< module.input.namespace >>"
-    | where PodName matches regex "^<< module.input.name >>(-spot)?-[a-z0-9]+(-[a-z0-9]+)?$"
+    | where PodName in (pods)
     | project TimeGenerated, PodName, ContainerName, LogSource, LogMessage

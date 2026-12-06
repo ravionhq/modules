@@ -27,4 +27,4 @@
       required: true
       patterns:
         - message: An Azure resource ID starting with /subscriptions/ or /providers/Microsoft.Management/managementGroups/.
-          pattern: (?i)^/(subscriptions/[^/]+(/.*)?|providers/Microsoft\.Management/managementGroups/[^/]+)$
+          pattern: ^/([Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn][Ss]/[^/]+(/.*)?|[Pp][Rr][Oo][Vv][Ii][Dd][Ee][Rr][Ss]/[Mm][Ii][Cc][Rr][Oo][Ss][Oo][Ff][Tt]\.[Mm][Aa][Nn][Aa][Gg][Ee][Mm][Ee][Nn][Tt]/[Mm][Aa][Nn][Aa][Gg][Ee][Mm][Ee][Nn][Tt][Gg][Rr][Oo][Uu][Pp][Ss]/[^/]+)$
