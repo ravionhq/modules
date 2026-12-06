@@ -44,3 +44,13 @@ misconfigurations:
     paths:
       - networking/alternat/.terraform/modules/alternat/Dockerfile
     statement: Upstream alterNAT Lambda image Dockerfile; unused because the wrapper deploys zip packages.
+
+  # Like GKE's IAM-authorized DNS endpoint, the AKS API server is public by
+  # default so Ravion runners reach it without a network path into the VNet.
+  # Local accounts are disabled, so every request needs a Microsoft Entra
+  # token and an Azure RBAC grant; callers can still restrict it with
+  # api_server_authorized_ip_ranges or private_cluster_enabled.
+  - id: AZU-0041
+    paths:
+      - compute/aks/kubernetes_cluster.tf
+    statement: Public API server is Entra ID-authenticated with local accounts disabled; IP ranges and private clusters are caller inputs.
