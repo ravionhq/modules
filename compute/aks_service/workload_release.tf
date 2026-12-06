@@ -39,7 +39,6 @@ resource "terraform_data" "workload_release" {
     azurerm_container_registry_task.cleanup,
     azurerm_public_ip.load_balancer,
     azurerm_role_assignment.load_balancer_public_ip,
-    azurerm_role_assignment.load_balancer_subnet,
     azurerm_user_assigned_identity.workload,
     azurerm_federated_identity_credential.workload,
     azurerm_role_assignment.workload,

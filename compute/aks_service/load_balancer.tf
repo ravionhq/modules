@@ -17,8 +17,9 @@
 #             on load_balancer_private_ip_address when set
 #             (azure-load-balancer-ipv4). Azure has no reservation for a private
 #             IP, so the stack checks it belongs to the subnet instead. A
-#             subnet other than the node subnet (cluster_node_subnet_id) gets
-#             its own Network Contributor grant for the control plane identity.
+#             subnet other than the node subnet must be one of the cluster's
+#             internal_load_balancer_subnet_ids, where rvn-aks-cluster grants
+#             the control plane identity Network Contributor.
 ################################################################################
 
 locals {
@@ -33,12 +34,10 @@ locals {
 
   load_balancer_private_ip_address = var.load_balancer_scheme == "internal" ? var.load_balancer_private_ip_address : null
 
-  # rvn-aks-cluster grants the control plane identity Network Contributor on
-  # the node subnet only, so a frontend in any other subnet needs its own grant.
-  load_balancer_subnet_grant_enabled = (
-    var.load_balancer_scheme == "internal" && var.load_balancer_subnet_id != null &&
-    lower(coalesce(var.cluster_node_subnet_id, "-")) != lower(coalesce(var.load_balancer_subnet_id, "-"))
-  )
+  # Subnets where rvn-aks-cluster granted the control plane identity Network
+  # Contributor: the node subnet and its internal_load_balancer_subnet_ids.
+  # The grant lives in the cluster stack so workloads can share a subnet.
+  cluster_load_balancer_subnet_ids = [for id in compact(concat([var.cluster_node_subnet_id], var.cluster_internal_load_balancer_subnet_ids)) : lower(id)]
 
   load_balancer_address = (
     var.load_balancer_scheme == "external" ? one(azurerm_public_ip.load_balancer[*].ip_address) :
@@ -95,22 +94,6 @@ resource "azurerm_role_assignment" "load_balancer_public_ip" {
   }
 }
 
-resource "azurerm_role_assignment" "load_balancer_subnet" {
-  count = local.load_balancer_subnet_grant_enabled ? 1 : 0
-
-  scope                = var.load_balancer_subnet_id
-  role_definition_name = "Network Contributor"
-  principal_id         = var.cluster_control_plane_principal_id
-  principal_type       = "ServicePrincipal"
-
-  lifecycle {
-    precondition {
-      condition     = var.cluster_control_plane_principal_id != null
-      error_message = "A private load balancer outside the cluster's node subnet needs cluster_control_plane_principal_id (rvn-aks-cluster's control_plane_identity_principal_id output): AKS creates the frontend in that subnet as the cluster's control plane identity."
-    }
-  }
-}
-
 # Records the internal frontend's placement and checks it before any deploy
 # tries to use it. Owns nothing in Azure.
 resource "terraform_data" "load_balancer_internal" {
@@ -128,6 +111,13 @@ resource "terraform_data" "load_balancer_internal" {
         strcontains(prefix, ".") && cidrcontains(prefix, coalesce(var.load_balancer_private_ip_address, "0.0.0.0"))
       ])
       error_message = "load_balancer_private_ip_address ${coalesce(var.load_balancer_private_ip_address, "-")} is not in the address range of the subnet ${coalesce(var.load_balancer_subnet_id, "-")}."
+    }
+
+    # On a cluster with an AKS-managed virtual network there is nothing to
+    # check: the control plane identity manages that network itself.
+    precondition {
+      condition     = var.load_balancer_subnet_id == null || length(local.cluster_load_balancer_subnet_ids) == 0 || contains(local.cluster_load_balancer_subnet_ids, lower(coalesce(var.load_balancer_subnet_id, "-")))
+      error_message = "The subnet ${coalesce(var.load_balancer_subnet_id, "-")} is neither the cluster's node subnet nor one of its internal_load_balancer_subnet_ids. Add it to the AKS Cluster module's private load balancer subnets so AKS may create the frontend there."
     }
   }
 }

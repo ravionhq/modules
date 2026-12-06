@@ -33,6 +33,14 @@ module:
           collapsible: true
           required: false
           default: << ref.input.vnet_subnet_id >>
+        - id: internal_load_balancer_subnet_ids
+          immutable: true
+          label: Private load balancer subnets
+          type: string_array
+          description: Subnets besides the node subnet that a private load balancer may use.
+          collapsible: true
+          required: false
+          default: << ref.input.internal_load_balancer_subnet_ids >>
         - id: zones
           immutable: true
           label: Availability zones
@@ -112,7 +120,7 @@ module:
     - id: load_balancer_subnet_id
       label: Private load balancer subnet ID
       type: string
-      description: Subnet of the cluster's virtual network. Blank uses the node subnet.
+      description: The node subnet or one of the cluster's private load balancer subnets. Blank uses the node subnet.
       placeholder: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks
       collapsible: true
       required: false
@@ -379,6 +387,7 @@ module:
             load_balancer_subnet_id: '<< module.input.load_balancer == "private" ? (module.input.load_balancer_subnet_id || module.input.vnet_subnet_id) : nil >>'
             load_balancer_private_ip_address: '<< module.input.load_balancer == "private" ? module.input.load_balancer_private_ip_address : nil >>'
             cluster_node_subnet_id: << module.input.vnet_subnet_id >>
+            cluster_internal_load_balancer_subnet_ids: << module.input.internal_load_balancer_subnet_ids || [] >>
             cluster_control_plane_principal_id: << module.input.control_plane_identity_principal_id >>
   build:
     $include: ../../partials/build/aks-workload-image-build.yml

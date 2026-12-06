@@ -338,46 +338,32 @@ run "public_ip_names_differ_between_namespaces" {
   }
 }
 
-run "internal_load_balancer_in_the_node_subnet_needs_no_grant" {
+run "internal_load_balancer_may_use_a_cluster_granted_subnet" {
   command = plan
 
   variables {
-    load_balancer_scheme    = "internal"
-    load_balancer_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
-    cluster_node_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    load_balancer_scheme                      = "internal"
+    load_balancer_subnet_id                   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"
+    cluster_node_subnet_id                    = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
+    cluster_internal_load_balancer_subnet_ids = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourcegroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"]
   }
 
   assert {
-    condition     = length(azurerm_role_assignment.load_balancer_subnet) == 0
-    error_message = "rvn-aks-cluster already grants the node subnet, whatever the ID's case; a second identical grant fails in Azure."
+    condition     = output.load_balancer_subnet_name == "ilb"
+    error_message = "A subnet the cluster granted, in any case, is accepted."
   }
 }
 
-run "internal_load_balancer_in_another_subnet_grants_the_control_plane" {
-  command = plan
-
-  variables {
-    load_balancer_scheme               = "internal"
-    load_balancer_subnet_id            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"
-    cluster_node_subnet_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
-    cluster_control_plane_principal_id = "44444444-4444-4444-4444-444444444444"
-  }
-
-  assert {
-    condition     = azurerm_role_assignment.load_balancer_subnet[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb" && azurerm_role_assignment.load_balancer_subnet[0].role_definition_name == "Network Contributor" && azurerm_role_assignment.load_balancer_subnet[0].principal_id == "44444444-4444-4444-4444-444444444444"
-    error_message = "AKS creates the frontend in a non-node subnet as the control plane identity, which needs Network Contributor there."
-  }
-}
-
-run "internal_load_balancer_in_another_subnet_requires_the_control_plane_identity" {
+run "internal_load_balancer_refuses_a_subnet_the_cluster_did_not_grant" {
   command = plan
 
   variables {
     load_balancer_scheme    = "internal"
     load_balancer_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/ilb"
+    cluster_node_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network/providers/Microsoft.Network/virtualNetworks/main/subnets/aks-nodes"
   }
 
-  expect_failures = [azurerm_role_assignment.load_balancer_subnet]
+  expect_failures = [terraform_data.load_balancer_internal]
 }
 
 run "internal_load_balancer_ip_must_be_in_the_subnet" {
