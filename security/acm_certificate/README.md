@@ -11,6 +11,7 @@ Requests an AWS Certificate Manager (ACM) **public** certificate using **DNS val
 - Ordered domain list with the first domain as primary and the remaining domains as Subject Alternative Names (SANs)
 - ECDSA P-384 key (`key_algorithm = EC_secp384r1`)
 - Tags and `create_before_destroy` lifecycle on the certificate
+- Upgrades never delete a certificate that may still be in use (see below)
 
 ## Key algorithm
 
@@ -18,15 +19,16 @@ Certificates use ECDSA P-384 (`EC_secp384r1`). This is a deliberate classical ch
 
 Every service this certificate attaches to accepts P-384: CloudFront (ECDSA 256- and 384-bit), Application Load Balancers (all ECDSA certificates), Network Load Balancers (ECDSA 256, 384 and 521) and API Gateway custom domains.
 
-### Upgrading from 1.1.x (RSA 2048)
+### Upgrading from 1.1.x or 1.2.0
 
-ACM can't change a certificate's key, so the first apply on 1.2.0 replaces the certificate:
+ACM can't change a certificate's key, so the first apply on 1.2.1 requests a new P-384 certificate and **stops managing the old one without deleting it**:
 
-1. The new P-384 certificate is created before the old one is deleted (`create_before_destroy`).
-2. It validates with the **same DNS CNAME records** as the old one, because ACM derives the validation record from the AWS account and domain, not from the certificate. Route53 validation records keep their name and value, and records at another DNS provider need no change.
-3. Route53 validation records (when enabled) are deleted and recreated with the same name and value; the few seconds without the record affect only validation, not traffic.
-4. With `certificate_validation_wait_enabled`, `certificate_arn` comes from the validation resource, so it's known only once the new certificate is **ISSUED**. A load balancer listener or CloudFront distribution in the **same** stack then switches to the new ARN in place, and only after that is the old certificate deleted.
-5. When the certificate is used by **another** stack (for example through a Ravion module reference), ACM refuses to delete the old certificate while that stack still uses it, so traffic is never left without a certificate. Apply the consuming stack to switch it to the new `certificate_arn`. The provider retries the old certificate's deletion for up to 20 minutes; if the consumer isn't applied by then, this stack's apply fails on the deletion, and the next apply deletes the old certificate.
+1. The new certificate (`aws_acm_certificate.p384`) validates with the **same DNS CNAME records** as the old one, because ACM derives the validation record from the AWS account and domain. Records at another DNS provider need no change. Route53 validation records (when enabled) are recreated with the same name and value; the few seconds without the record affect only validation, not traffic.
+2. With `certificate_validation_wait_enabled`, `certificate_arn` comes from the validation resource, so it's known only once the new certificate is **ISSUED**, and consumers never attach a pending certificate.
+3. The old certificate leaves Terraform state (`removed` with `destroy = false`) and stays in ACM, so whatever uses it keeps serving. Consumers in the same stack switch to the new ARN in the same apply; consumers in another stack switch when that stack applies. Ravion starts a referencing module's run after this one succeeds.
+4. Once the old certificate's **In use by** list in ACM is empty, delete it in ACM. Left alone, it isn't renewed and expires.
+
+1.2.0 deleted the old certificate in the same apply instead. That fails when another stack uses the certificate, because ACM refuses to delete a certificate in use and Ravion runs the consuming stack only after this one succeeds. Skip 1.2.0; on 1.2.1 a stack that already applied 1.2.0 gets one more new certificate the same way.
 
 Without `certificate_validation_wait_enabled`, the new certificate may still be `PENDING_VALIDATION` for a few minutes after this stack applies; a consumer applied in that window fails without changing its listener, so check `certificate_status` is `ISSUED` first.
 
