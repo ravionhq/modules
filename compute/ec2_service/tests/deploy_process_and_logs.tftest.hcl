@@ -286,7 +286,7 @@ run "manual_start_command_is_supervised" {
   }
 
   assert {
-    condition     = !strcontains(aws_ssm_document.deploy.content, ". \"/etc/ravion/") && length(regexall("RVN_ENV_LINE%%=", aws_ssm_document.deploy.content)) == 2
+    condition     = !strcontains(aws_ssm_document.deploy.content, ". \"/etc/ravion/") && length(regexall("export %q", aws_ssm_document.deploy.content)) == 2
     error_message = "Manual deploys and the start command must load the env file literally (Docker --env-file semantics), not by sourcing it."
   }
 
