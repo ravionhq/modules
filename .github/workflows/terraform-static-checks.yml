@@ -201,6 +201,12 @@ jobs:
               tofu -chdir=security/waf init -backend=false
               tofu -chdir=security/waf test
 
+          - name: ACM certificate module
+            run: |
+              tofu -chdir=security/acm_certificate init -backend=false
+              tofu -chdir=security/acm_certificate test
+              bash security/acm_certificate/tests/check_upgrade_plan.sh
+
           # The provider waits 30 seconds after every apply, so this takes minutes.
           # Pull requests run it only when they touch the module or this workflow.
           - name: PlanetScale Vitess lifecycle
