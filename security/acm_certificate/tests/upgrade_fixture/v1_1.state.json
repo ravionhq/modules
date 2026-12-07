@@ -1,0 +1,73 @@
+{
+  "version": 4,
+  "terraform_version": "1.12.3",
+  "serial": 1,
+  "lineage": "acm-upgrade-fixture",
+  "outputs": {},
+  "resources": [
+    {
+      "mode": "managed",
+      "type": "aws_acm_certificate",
+      "name": "this",
+      "provider": "provider[\"registry.opentofu.org/hashicorp/aws\"]",
+      "instances": [
+        {
+          "schema_version": 0,
+          "attributes": {
+            "id": "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111",
+            "arn": "arn:aws:acm:us-east-1:123456789012:certificate/11111111-1111-1111-1111-111111111111",
+            "region": "us-east-1",
+            "domain_name": "api.example.com",
+            "subject_alternative_names": [
+              "api.example.com"
+            ],
+            "validation_method": "DNS",
+            "key_algorithm": "RSA_2048",
+            "status": "ISSUED",
+            "domain_validation_options": [
+              {
+                "domain_name": "api.example.com",
+                "resource_record_name": "_x1.api.example.com.",
+                "resource_record_type": "CNAME",
+                "resource_record_value": "_x2.acm-validations.aws."
+              }
+            ],
+            "tags": {
+              "ManagedBy": "terraform",
+              "Module": "security/acm_certificate",
+              "Name": "test-cert-certificate"
+            },
+            "tags_all": {
+              "ManagedBy": "terraform",
+              "Module": "security/acm_certificate",
+              "Name": "test-cert-certificate"
+            },
+            "options": [
+              {
+                "certificate_transparency_logging_preference": "ENABLED",
+                "export": "DISABLED"
+              }
+            ],
+            "validation_option": [],
+            "type": "AMAZON_ISSUED",
+            "early_renewal_duration": "",
+            "renewal_summary": [],
+            "validation_emails": [],
+            "pending_renewal": false,
+            "renewal_eligibility": "ELIGIBLE",
+            "certificate_authority_arn": "",
+            "certificate_body": null,
+            "certificate_chain": null,
+            "private_key": null,
+            "private_key_wo": null,
+            "private_key_wo_version": null,
+            "not_after": "2027-11-01T00:00:00Z",
+            "not_before": "2026-10-01T00:00:00Z"
+          },
+          "sensitive_attributes": [],
+          "create_before_destroy": true
+        }
+      ]
+    }
+  ]
+}
