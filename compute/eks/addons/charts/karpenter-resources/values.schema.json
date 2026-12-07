@@ -11,6 +11,19 @@
         }
       },
       "required": ["minInstances"]
+    },
+    "statefulPool": {
+      "type": "object",
+      "properties": {
+        "expireAfter": {
+          "type": "string",
+          "pattern": "^(([0-9]+(s|m|h))+|Never)$"
+        },
+        "terminationGracePeriod": {
+          "type": ["string", "null"],
+          "pattern": "^(([0-9]+(s|m|h))+)?$"
+        }
+      }
     }
   }
 }

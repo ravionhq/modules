@@ -3,8 +3,8 @@ definition:
   name: ACM Certificate
   description: Requests an AWS Certificate Manager public certificate with DNS validation.
 release:
-  version: 1.1.2
-  description: 'Lock the AWS provider to 6.69.1 (from 6.69.0), fixing plans that failed with `bufio.Scanner: token too long` on large AWS responses (e.g. Lambda functions with many published versions).'
+  version: 1.2.0
+  description: 'Certificates now use an ECDSA P-384 key instead of RSA 2048, until ACM issues post-quantum (ML-DSA) certificates. The first apply replaces the certificate: the new one is created first and validates with your existing DNS validation records. If a load balancer or CloudFront distribution in another stack uses this certificate, apply that stack next so it switches to the new certificate and the old one can be deleted. With "Wait for certificate issuance" on, the certificate ARN output now resolves only once the certificate is issued, so consumers never attach a pending certificate.'
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml

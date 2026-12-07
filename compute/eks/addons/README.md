@@ -84,6 +84,13 @@ Mimir needs Kubernetes 1.32 or later. Mimir itself is AGPL-3.0 (the chart is Apa
 
 With `addon_stateful_node_pool_enabled` (the default, when Karpenter and its default NodePool are on), Prometheus, Loki, Tempo and the Thanos compactor require a dedicated `addon-stateful` Karpenter NodePool: On-Demand, `m` and `r` instances of at least 16 GiB, tainted `ravion.com/addon-stateful=true:NoSchedule` so applications never compete with them for memory, and consolidated only once empty. Volumes are zonal, and Karpenter launches each store's node in its volume's zone. The pool costs at least one node, typically two with Prometheus' replicas on separate nodes.
 
+The stores carry `karpenter.sh/do-not-disrupt`, which blocks their eviction. Without a bound, a store node that starts deleting (because it expired, drifted or was deleted by hand) waits for them forever: Karpenter launches a replacement beside it, both keep running, and the stuck deletion counts against the pool's disruption budget (10% of its nodes), so empty nodes stop being consolidated as well. The pool therefore has its own settings rather than the default pool's:
+
+- **`addon_stateful_node_pool_termination_grace_period`** (`1h`): the longest a store node may take to drain. Karpenter honours `do-not-disrupt` until then and deletes what remains at the end, deleting early any pod whose own `terminationGracePeriodSeconds` would otherwise run past it, so each store still gets its full shutdown. It also lets drift replace a store node while a store runs on it, one node at a time within the budget. Null waits for the stores indefinitely, the behaviour before 1.7.0, and drift then never replaces a node a store runs on.
+- **`addon_stateful_node_pool_expire_after`** (`Never`): how old a store node may get before Karpenter replaces it. Each replacement moves a store and replays its write-ahead log, so by default nodes are replaced only for a reason: a new AMI or NodePool template (drift), being emptied, or an EC2 retirement. Set a duration, such as `720h`, to also rotate them by age.
+
+A NodeClaim keeps the expiry and grace period it launched with, so these apply to store nodes launched after an upgrade. Changing either one changes the NodePool's template hash, which marks every existing store node drifted: empty ones are removed and nodes without a blocking store are replaced, both within the disruption budget, while nodes running a store stay until they are replaced for another reason. They still expire at the age they launched with (720h before 1.7.0) and then wait on their stores as before. To move one sooner, delete the store pods on it; the replacement launches with the new settings.
+
 When installed together, Helm releases that create Services wait for the AWS
 Load Balancer Controller to become ready. This prevents its admission webhook
 from rejecting add-on installation while its pods are still starting.
@@ -773,6 +780,8 @@ failed during initialization have no provider resources to migrate.
 | addon_placement_enabled | Require On-Demand capacity for add-on controllers and stores, prefer the system node group, and tolerate `CriticalAddonsOnly`. | `bool` | `true` | no |
 | addon_resilience_enabled | Priority classes, two-replica controllers behind disruption budgets, do-not-disrupt stores, sized requests and Karpenter node repair (see Add-on resilience). | `bool` | `true` | no |
 | addon_stateful_node_pool_enabled | Run Prometheus, Loki, Tempo and the Thanos compactor on a dedicated, tainted On-Demand NodePool of ≥16 GiB nodes (see Nodes for the stores). Needs Karpenter with its default NodePool and add-on placement. | `bool` | `true` | no |
+| addon_stateful_node_pool_expire_after | Age at which Karpenter replaces a stateful add-on node (`720h`, `1h30m`), or `Never` (see Nodes for the stores). | `string` | `"Never"` | no |
+| addon_stateful_node_pool_termination_grace_period | Longest a stateful add-on node may take to drain before Karpenter deletes the stores that block it. Null waits indefinitely (see Nodes for the stores). | `string` | `"1h"` | no |
 | kubectl_image | kubectl image (`repository:tag`) for the `kube-dns` patch Jobs and the volume resizer. | `string` | `registry.k8s.io/kubectl:v1.36.4` | no |
 | karpenter_enabled | Install Karpenter end to end. | `bool` | `true` | no |
 | ravion_runner_role_arn | IAM role assumed by `aws eks get-token` for Kubernetes API authentication. | `string` | `null` | no |
@@ -835,6 +844,7 @@ failed during initialization have no provider resources to migrate.
 | mimir_chart_version / mimir_helm_values | grafana/mimir-distributed chart version and value overrides: caches, other per-component resources. | `string` / `list(string)` | `"6.2.0"` / `[]` | no |
 | mimir_ingester_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each ingester; also sets `GOMEMLIMIT` (90%) and the early compaction threshold. Applied with `addon_resilience_enabled`. | `object` | 1 / 6Gi, limit 6Gi | no |
 | mimir_ingester_replicas | Number of ingesters, at least 3. | `number` | `3` | no |
+| mimir_helm_timeout_seconds | Seconds an apply waits for the Mimir release. Ingesters restart one at a time, each replaying its WAL; allow about 300 seconds per ingester when raising `mimir_ingester_replicas`. 300-3600. | `number` | `1200` | no |
 | mimir_ingester_max_series | In-memory series one ingester holds before refusing new ones. `0` is no limit. | `number` | `0` | no |
 | mimir_store_gateway_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each store-gateway; also sets `GOMEMLIMIT` (90% of the limit). Applied with `addon_resilience_enabled`. | `object` | 500m / 2Gi, limit 3Gi | no |
 | prometheus_replicas | Prometheus replicas when Thanos is on, each receiving every sample (see Highly available Prometheus); 1 without Thanos. 1–3. | `number` | `2` | no |

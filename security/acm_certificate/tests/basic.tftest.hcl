@@ -58,6 +58,11 @@ run "defaults_no_route53_no_wait" {
     condition     = aws_acm_certificate.this.validation_method == "DNS"
     error_message = "Certificate should use DNS validation"
   }
+
+  assert {
+    condition     = aws_acm_certificate.this.key_algorithm == "EC_secp384r1"
+    error_message = "Certificate should default to ECDSA P-384 until ACM issues ML-DSA certificates"
+  }
 }
 
 ################################################################################

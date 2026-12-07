@@ -1073,6 +1073,29 @@ test_karpenter_resources() {
     "ravion.com/addon-stateful NoSchedule" "$(q "${stateful}" "${stateful_pool} | .spec.template.spec.taints[0] | .key + \" \" + .effect")"
   assert_eq "${chart}: the stateful pool only consolidates empty nodes" \
     "WhenEmpty" "$(q "${stateful}" "${stateful_pool} | .spec.disruption.consolidationPolicy")"
+
+  # The stores carry do-not-disrupt, so a store node that starts deleting
+  # without a bounded drain never finishes and holds the disruption budget. The
+  # pool keeps its own expiry rather than the default pool's.
+  local stateful_custom stateful_unbounded
+  stateful_custom="$(render "${chart}" stateful-custom --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set statefulPool.expireAfter=336h --set statefulPool.terminationGracePeriod=30m)"
+  stateful_unbounded="$(render "${chart}" stateful-unbounded --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set-json statefulPool.terminationGracePeriod=null)"
+  assert_eq "${chart}: store nodes never expire and drain within an hour by default" \
+    "Never 1h" "$(q "${stateful}" "${stateful_pool} | .spec.template.spec | [.expireAfter, .terminationGracePeriod] | join(\" \")")"
+  assert_eq "${chart}: the default pool keeps its own expiry and no drain bound" \
+    "720h false" "$(q "${stateful}" "${default_pool} | .spec.template.spec.expireAfter") $(q "${stateful}" "${default_pool} | .spec.template.spec | has(\"terminationGracePeriod\")")"
+  assert_eq "${chart}: store node expiry and drain bound are configurable" \
+    "336h 30m" "$(q "${stateful_custom}" "${stateful_pool} | .spec.template.spec | [.expireAfter, .terminationGracePeriod] | join(\" \")")"
+  assert_eq "${chart}: a null drain bound omits terminationGracePeriod" \
+    "false" "$(q "${stateful_unbounded}" "${stateful_pool} | .spec.template.spec | has(\"terminationGracePeriod\")")"
+  if helm template test-release "$(chart_path "${chart}")" --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set statefulPool.terminationGracePeriod=Never >/dev/null 2>&1; then
+    fail "${chart}: a drain bound that is not a duration is rejected" "helm template failure" "helm template succeeded"
+  else
+    pass "${chart}: a drain bound that is not a duration is rejected"
+  fi
 }
 
 ################################################################################

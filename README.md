@@ -67,7 +67,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 
 | Definition | Name | Version | Module path |
 | ---------- | ---- | ------- | ----------- |
-| `rvn-acm-certificate` | ACM Certificate | v1.1.2 | `security/acm_certificate/` |
+| `rvn-acm-certificate` | ACM Certificate | v1.2.0 | `security/acm_certificate/` |
 | `rvn-aurora` | Aurora Database | v1.7.0 | `database/aurora/` |
 | `rvn-aws-alb` | AWS Application Load Balancer | v1.6.0 | `networking/alb/` |
 | `rvn-aws-alternat` | alterNAT | v0.2.1 | `networking/alternat/` |
@@ -87,7 +87,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-ecs-web` | ECS Web Service | v2.11.0 | `compute/ecs_service/` |
 | `rvn-ecs-worker` | ECS Worker | v2.7.0 | `compute/ecs_service/` |
 | `rvn-efs` | EFS File System | v1.1.1 | `storage/efs/` |
-| `rvn-eks-addons` | EKS Add-ons | v1.6.0 | `compute/eks/addons/` |
+| `rvn-eks-addons` | EKS Add-ons | v1.8.0 | `compute/eks/addons/` |
 | `rvn-eks-chart` | EKS Helm Chart | v1.0.0 | `compute/eks_service/` |
 | `rvn-eks-cluster` | EKS Cluster | v1.0.0 | `compute/eks/` |
 | `rvn-eks-web` | EKS Web Service | v2.0.0 | `compute/eks_service/` |

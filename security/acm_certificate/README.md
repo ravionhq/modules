@@ -9,7 +9,26 @@ Requests an AWS Certificate Manager (ACM) **public** certificate using **DNS val
 - **Optional**: `route53_validation_records_creation_enabled` + `route53_zone_id` to create validation CNAMEs in a single Route53 public hosted zone
 - **Optional**: `certificate_validation_wait_enabled` to add `aws_acm_certificate_validation` (apply waits until the certificate is **ISSUED**)
 - Ordered domain list with the first domain as primary and the remaining domains as Subject Alternative Names (SANs)
+- ECDSA P-384 key (`key_algorithm = EC_secp384r1`)
 - Tags and `create_before_destroy` lifecycle on the certificate
+
+## Key algorithm
+
+Certificates use ECDSA P-384 (`EC_secp384r1`). This is a deliberate classical choice until ACM issues ML-DSA certificates: ACM, CloudFront, ALB, NLB and API Gateway accept only RSA and ECDSA certificates today. Key exchange is post-quantum separately, through the load balancer's TLS policy.
+
+Every service this certificate attaches to accepts P-384: CloudFront (ECDSA 256- and 384-bit), Application Load Balancers (all ECDSA certificates), Network Load Balancers (ECDSA 256, 384 and 521) and API Gateway custom domains.
+
+### Upgrading from 1.1.x (RSA 2048)
+
+ACM can't change a certificate's key, so the first apply on 1.2.0 replaces the certificate:
+
+1. The new P-384 certificate is created before the old one is deleted (`create_before_destroy`).
+2. It validates with the **same DNS CNAME records** as the old one, because ACM derives the validation record from the AWS account and domain, not from the certificate. Route53 validation records keep their name and value, and records at another DNS provider need no change.
+3. Route53 validation records (when enabled) are deleted and recreated with the same name and value; the few seconds without the record affect only validation, not traffic.
+4. With `certificate_validation_wait_enabled`, `certificate_arn` comes from the validation resource, so it's known only once the new certificate is **ISSUED**. A load balancer listener or CloudFront distribution in the **same** stack then switches to the new ARN in place, and only after that is the old certificate deleted.
+5. When the certificate is used by **another** stack (for example through a Ravion module reference), ACM refuses to delete the old certificate while that stack still uses it, so traffic is never left without a certificate. Apply the consuming stack to switch it to the new `certificate_arn`. The provider retries the old certificate's deletion for up to 20 minutes; if the consumer isn't applied by then, this stack's apply fails on the deletion, and the next apply deletes the old certificate.
+
+Without `certificate_validation_wait_enabled`, the new certificate may still be `PENDING_VALIDATION` for a few minutes after this stack applies; a consumer applied in that window fails without changing its listener, so check `certificate_status` is `ISSUED` first.
 
 ## Regional notes
 
