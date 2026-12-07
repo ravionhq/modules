@@ -26,11 +26,21 @@ ACM can't change a certificate's key, so the first apply on 1.2.1 requests a new
 1. The new certificate (`aws_acm_certificate.p384`) validates with the **same DNS CNAME records** as the old one, because ACM derives the validation record from the AWS account and domain. Records at another DNS provider need no change. Route53 validation records (when enabled) are recreated with the same name and value; the few seconds without the record affect only validation, not traffic.
 2. With `certificate_validation_wait_enabled`, `certificate_arn` comes from the validation resource, so it's known only once the new certificate is **ISSUED**, and consumers never attach a pending certificate.
 3. The old certificate leaves Terraform state (`removed` with `destroy = false`) and stays in ACM, so whatever uses it keeps serving. Consumers in the same stack switch to the new ARN in the same apply; consumers in another stack switch when that stack applies. Ravion starts a referencing module's run after this one succeeds.
-4. Once the old certificate's **In use by** list in ACM is empty, delete it in ACM. Left alone, it isn't renewed and expires.
+4. Once the old certificate's **In use by** list in ACM is empty, delete it with `retired_certificate_arns` (below) or in ACM. Left alone, it isn't renewed and expires.
 
 1.2.0 deleted the old certificate in the same apply instead. That fails when another stack uses the certificate, because ACM refuses to delete a certificate in use and Ravion runs the consuming stack only after this one succeeds. Skip 1.2.0; on 1.2.1 a stack that already applied 1.2.0 gets one more new certificate the same way.
 
 Without `certificate_validation_wait_enabled`, the new certificate may still be `PENDING_VALIDATION` for a few minutes after this stack applies; a consumer applied in that window fails without changing its listener, so check `certificate_status` is `ISSUED` first.
+
+### Deleting the old certificate with Terraform (1.3.0)
+
+`retired_certificate_arns` deletes the certificates 1.2.1 stopped managing, in two applies:
+
+1. Add the old certificate's ARN and apply. The `import` block brings it into state as `aws_acm_certificate.retired["<arn>"]`; the plan shows an import and no changes (`ignore_changes = all`).
+2. Apply every stack that uses the certificate so it switches to `certificate_arn`, and check that the old certificate's **In use by** list in ACM is empty.
+3. Remove the ARN and apply. The plan shows one destroy, which deletes the certificate.
+
+Remove an ARN only once nothing uses the certificate: ACM refuses to delete a certificate in use, and the provider retries for 20 minutes before the apply fails. A precondition rejects the ARN of the module's current certificate.
 
 ## Regional notes
 
@@ -139,6 +149,7 @@ Ensure the certificate is **ISSUED** before the ALB listener depends on a fully 
 | route53_validation_records_creation_enabled | Create Route53 CNAME validation records | `bool` | `false` | no |
 | route53_zone_id | Route53 public hosted zone ID (required if `route53_validation_records_creation_enabled` is true) | `string` | `null` | no |
 | certificate_validation_wait_enabled | Create `aws_acm_certificate_validation` and wait until issued | `bool` | `false` | no |
+| retired_certificate_arns | ARNs of certificates the module stopped managing in 1.2.1. Adding an ARN imports it; removing it afterwards deletes it. | `list(string)` | `[]` | no |
 
 ## Outputs
 

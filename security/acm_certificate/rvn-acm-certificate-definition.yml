@@ -3,8 +3,8 @@ definition:
   name: ACM Certificate
   description: Requests an AWS Certificate Manager public certificate with DNS validation.
 release:
-  version: 1.2.1
-  description: 'Fixes the upgrade to P-384 certificates when a load balancer or CloudFront distribution in another module uses this certificate. 1.2.0 deleted the old certificate in the same apply, which failed while the other module still used it. Now the module requests a new ECDSA P-384 certificate (validated with your existing DNS validation records), switches the certificate ARN output to it, and stops managing the old certificate without deleting it. Modules that reference this certificate update to the new one on their next apply. Then delete the old certificate in ACM once nothing uses it.'
+  version: 1.3.0
+  description: 'Adds Retired certificate ARNs, which deletes the certificates this module stopped managing in the upgrade to 1.2.1 through Terraform instead of in the ACM console. Add the old certificate ARN and apply, which imports it without changing it; once nothing uses it, remove the ARN and apply again to delete it. Nothing changes when the list is empty.'
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -60,6 +60,20 @@ module:
       id: certificate_validation_wait_enabled
       label: Wait for certificate issuance
       type: boolean
+    - id: section_retired_certificates
+      label: Retired certificates
+      type: section
+    - add_button_label: Add certificate ARN
+      collapsible: true
+      default: []
+      description: Certificates this module stopped managing in the upgrade to 1.2.1. Add the ARN and apply to import the certificate without changing it. Once ACM shows the certificate is not in use, remove the ARN and apply to delete it.
+      id: retired_certificate_arns
+      label: Retired certificate ARNs
+      patterns:
+        - message: Use an ACM certificate ARN, for example arn:aws:acm:us-east-1:123456789012:certificate/1234abcd-12ab-34cd-56ef-1234567890ab.
+          pattern: ^arn:aws[a-z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/[0-9a-f-]+$
+      placeholder: arn:aws:acm:us-east-1:123456789012:certificate/1234abcd-12ab-34cd-56ef-1234567890ab
+      type: string_array
     - $include: ../../partials/inputs/misc-section.yml
     - $include: ../../partials/inputs/tags.yml
     - $include: ../../partials/inputs/terraform-settings.yml
@@ -76,6 +90,7 @@ module:
         domains: << module.input.domains >>
         name: << module.input.name >>
         region: << module.input.aws_region >>
+        retired_certificate_arns: << module.input.retired_certificate_arns >>
         route53_validation_records_creation_enabled: << module.input.route53_validation_records_creation_enabled >>
         route53_zone_id: << module.input.route53_zone_id >>
         tags:
@@ -119,6 +134,16 @@ module:
     | Application Load Balancer | Use the same AWS Region as the ALB. |
     | CloudFront | Use us-east-1, regardless of where the rest of the application runs. |
 
+    ## Deleting the old certificate
+
+    Version 1.2.1 replaced the RSA certificate with an ECDSA P-384 certificate and stopped managing the old one without deleting it, because a load balancer or CloudFront distribution in another module may still use it. To delete the old certificate through Terraform:
+
+    1. Add the old certificate's ARN to Retired certificate ARNs and apply. The apply imports the certificate and changes nothing else.
+    2. Apply every module that uses this certificate so it switches to the new certificate ARN. In the ACM console, check that the old certificate's In use by list is empty.
+    3. Remove the ARN from Retired certificate ARNs and apply. The apply deletes the old certificate.
+
+    Remove an ARN only once nothing uses the certificate. ACM refuses to delete a certificate that is in use, and the apply fails after retrying for 20 minutes. The module rejects the ARN of its current certificate.
+
     ## Configuration
 
     | Setting | Required | Default | Notes |
@@ -131,6 +156,7 @@ module:
     | Create Route53 validation records | No | false | Creates validation CNAMEs in Route53. |
     | Route53 hosted zone ID | When Route53 records are enabled | None | Public hosted zone used for validation records. |
     | Wait for certificate issuance | No | false | Waits until ACM issues the certificate during apply. |
+    | Retired certificate ARNs | No | Empty list | Old certificates to import and then delete. See Deleting the old certificate. |
     | Tags | No | Standard Ravion tags | Additional tags merged with Ravion ownership and identity tags. |
     | Advanced Terraform variables | No | Empty object | Escape hatch for one-off Terraform variable overrides. |
     | Ravion Terraform workspace name | No | Generated from project, environment, module, and stack IDs | Override only when you need a specific backend workspace name. |
