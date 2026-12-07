@@ -1417,6 +1417,29 @@ variable "addon_stateful_node_pool_enabled" {
   nullable    = false
 }
 
+variable "addon_stateful_node_pool_expire_after" {
+  type        = string
+  description = "Age at which Karpenter replaces a stateful add-on node, as integer segments with s, m or h (such as 720h), or Never. Never keeps the stores in place until their AMI or NodePool template changes, the node is emptied, or AWS retires it; every replacement moves a store and replays its write-ahead log."
+  default     = "Never"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^(([0-9]+(s|m|h))+|Never)$", var.addon_stateful_node_pool_expire_after))
+    error_message = "The addon_stateful_node_pool_expire_after must be integer segments with s, m or h, such as 720h or 1h30m, or Never."
+  }
+}
+
+variable "addon_stateful_node_pool_termination_grace_period" {
+  type        = string
+  description = "Longest a stateful add-on node may take to drain once it starts deleting, as integer segments with s, m or h. The stores block eviction with karpenter.sh/do-not-disrupt; past this Karpenter deletes them anyway, and it starts drifted nodes' drains while they run. Null waits for them indefinitely, so a deleting node and its replacement both keep running and the stuck deletion holds the pool's disruption budget."
+  default     = "1h"
+
+  validation {
+    condition     = var.addon_stateful_node_pool_termination_grace_period == null || can(regex("^([0-9]+(s|m|h))+$", var.addon_stateful_node_pool_termination_grace_period))
+    error_message = "The addon_stateful_node_pool_termination_grace_period must be integer segments with s, m or h, such as 1h or 30m, or null."
+  }
+}
+
 variable "loki_persistence_size" {
   type        = string
   description = "Size of Loki's local working volume, which holds the write-ahead log, the compactor's working directory, and the index cache - not the logs themselves, which are in S3. Becomes the PersistentVolumeClaim size when loki_persistence_enabled is true, and the emptyDir size limit when it is false."
@@ -2234,6 +2257,18 @@ variable "mimir_helm_values" {
   description = "Extra YAML documents merged into the mimir-distributed chart values, after the values this module derives (later entries win). The route to caches, other per-component resources, or a private image registry."
   default     = []
   nullable    = false
+}
+
+variable "mimir_helm_timeout_seconds" {
+  type        = number
+  description = "Seconds an apply waits for the Mimir release to become ready. Ingesters restart one at a time, each replaying its WAL (about two minutes), so raise it with mimir_ingester_replicas: about 300 seconds per ingester plus headroom. Kubernetes keeps rolling after a timeout, but the apply fails."
+  default     = 1200
+  nullable    = false
+
+  validation {
+    condition     = var.mimir_helm_timeout_seconds >= 300 && var.mimir_helm_timeout_seconds <= 3600 && floor(var.mimir_helm_timeout_seconds) == var.mimir_helm_timeout_seconds
+    error_message = "mimir_helm_timeout_seconds must be a whole number of seconds between 300 and 3600."
+  }
 }
 
 variable "karpenter_interruption_queue_alarm_creation_enabled" {
