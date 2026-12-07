@@ -2,7 +2,7 @@
 
 mock_provider "aws" {
   override_resource {
-    target = aws_acm_certificate.this
+    target = aws_acm_certificate.p384
     values = {
       arn    = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
       status = "PENDING_VALIDATION"
@@ -55,12 +55,12 @@ run "defaults_no_route53_no_wait" {
   }
 
   assert {
-    condition     = aws_acm_certificate.this.validation_method == "DNS"
+    condition     = aws_acm_certificate.p384.validation_method == "DNS"
     error_message = "Certificate should use DNS validation"
   }
 
   assert {
-    condition     = aws_acm_certificate.this.key_algorithm == "EC_secp384r1"
+    condition     = aws_acm_certificate.p384.key_algorithm == "EC_secp384r1"
     error_message = "Certificate should default to ECDSA P-384 until ACM issues ML-DSA certificates"
   }
 }
@@ -123,15 +123,15 @@ run "with_multiple_domains" {
   }
 
   assert {
-    condition     = aws_acm_certificate.this.domain_name == "app.example.com"
+    condition     = aws_acm_certificate.p384.domain_name == "app.example.com"
     error_message = "The first domain should be the certificate's primary domain"
   }
 
   assert {
     condition = (
-      length(aws_acm_certificate.this.subject_alternative_names) == 2 &&
-      contains(aws_acm_certificate.this.subject_alternative_names, "www.example.com") &&
-      contains(aws_acm_certificate.this.subject_alternative_names, "*.example.com")
+      length(aws_acm_certificate.p384.subject_alternative_names) == 2 &&
+      contains(aws_acm_certificate.p384.subject_alternative_names, "www.example.com") &&
+      contains(aws_acm_certificate.p384.subject_alternative_names, "*.example.com")
     )
     error_message = "Domains after the first should be passed as subject alternative names"
   }
