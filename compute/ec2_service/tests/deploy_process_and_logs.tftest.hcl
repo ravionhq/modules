@@ -286,6 +286,11 @@ run "manual_start_command_is_supervised" {
   }
 
   assert {
+    condition     = !strcontains(aws_ssm_document.deploy.content, ". \"/etc/ravion/") && length(regexall("RVN_ENV_LINE%%=", aws_ssm_document.deploy.content)) == 2
+    error_message = "Manual deploys and the start command must load the env file literally (Docker --env-file semantics), not by sourcing it."
+  }
+
+  assert {
     condition     = strcontains(aws_ssm_document.deploy.content, "source-working-directory")
     error_message = "Manual deploy and start commands must share the selected source working directory."
   }
