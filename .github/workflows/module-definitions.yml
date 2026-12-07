@@ -56,6 +56,10 @@ jobs:
         run: go test -run '^(TestDeployEnvironmentVariableAllowlist|TestECSDeployEnvironmentVariableAllowlist)$' -count=1 ./deploy_env_allowlist
         working-directory: test
 
+      - name: Test UI template expressions
+        run: go test -count=1 ./ui_templates
+        working-directory: test
+
       - name: Run migration guardrails
         run: node tools/ravion-modules/dist/src/cli.js guardrails
 
