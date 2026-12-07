@@ -3,8 +3,8 @@ definition:
   name: ElastiCache
   description: Creates and manages Amazon ElastiCache for Redis, Valkey, Memcached, or serverless Redis-compatible caches.
 release:
-  version: 1.1.2
-  description: 'Lock the AWS provider to 6.69.1 (from 6.69.0), fixing plans that failed with `bufio.Scanner: token too long` on large AWS responses (e.g. Lambda functions with many published versions).'
+  version: 1.1.3
+  description: Fix module runs ending in an error after a successful apply because the metrics view could not be built.
 module:
   inputs:
     - id: network
@@ -710,71 +710,76 @@ module:
   ui:
     metrics: |-
       <<
-      module.input.serverless_enabled ? [
-        {id:"serverless_cache_hit_rate", name:"Cache hit rate", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"CacheHitRate", statistic:"Average"}},
-        {id:"serverless_cache_hits", name:"Cache hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"CacheHits", statistic:"Sum"}},
-        {id:"serverless_cache_misses", name:"Cache misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"CacheMisses", statistic:"Sum"}},
-        {id:"serverless_current_connections", name:"Current connections", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"CurrConnections", statistic:"Average"}},
-        {id:"serverless_current_items", name:"Current items", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"CurrItems", statistic:"Average"}},
-        {id:"serverless_bytes_used_for_cache", name:"Bytes used for cache", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"BytesUsedForCache", statistic:"Average"}},
-        {id:"serverless_elasticache_processing_units", name:"ElastiCache processing units", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"ElastiCacheProcessingUnits", statistic:"Sum"}},
-        {id:"serverless_network_bytes_in", name:"Network bytes in", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"NetworkBytesIn", statistic:"Sum"}},
-        {id:"serverless_network_bytes_out", name:"Network bytes out", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"NetworkBytesOut", statistic:"Sum"}},
-        {id:"serverless_total_commands", name:"Total commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"TotalCmdsCount", statistic:"Sum"}},
-        {id:"serverless_get_type_commands", name:"Get-type commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"GetTypeCmds", statistic:"Sum"}},
-        {id:"serverless_set_type_commands", name:"Set-type commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"SetTypeCmds", statistic:"Sum"}},
-        {id:"serverless_key_based_commands", name:"Key-based commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheName:module.input.name}, name:"KeyBasedCmds", statistic:"Sum"}}
-      ] : module.input.engine == "memcached" ? [
-        {id:"memcached_cpu_utilization", name:"CPU utilization", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CPUUtilization", statistic:"Average"}},
-        {id:"memcached_freeable_memory", name:"Freeable memory", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"FreeableMemory", statistic:"Average"}},
-        {id:"memcached_swap_usage", name:"Swap usage", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"SwapUsage", statistic:"Average"}},
-        {id:"memcached_current_connections", name:"Current connections", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CurrConnections", statistic:"Average"}},
-        {id:"memcached_new_connections", name:"New connections", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"NewConnections", statistic:"Sum"}},
-        {id:"memcached_current_items", name:"Current items", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CurrItems", statistic:"Average"}},
-        {id:"memcached_bytes_used_for_cache", name:"Bytes used for cache", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"BytesUsedForCache", statistic:"Average"}},
-        {id:"memcached_bytes_read", name:"Bytes read into Memcached", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"BytesReadIntoMemcached", statistic:"Sum"}},
-        {id:"memcached_bytes_written", name:"Bytes written out from Memcached", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"BytesWrittenOutFromMemcached", statistic:"Sum"}},
-        {id:"memcached_network_bytes_in", name:"Network bytes in", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"NetworkBytesIn", statistic:"Sum"}},
-        {id:"memcached_network_bytes_out", name:"Network bytes out", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"NetworkBytesOut", statistic:"Sum"}},
-        {id:"memcached_cmd_get", name:"Get commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CmdGet", statistic:"Sum"}},
-        {id:"memcached_cmd_set", name:"Set commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CmdSet", statistic:"Sum"}},
-        {id:"memcached_get_hits", name:"Get hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"GetHits", statistic:"Sum"}},
-        {id:"memcached_get_misses", name:"Get misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"GetMisses", statistic:"Sum"}},
-        {id:"memcached_evictions", name:"Evictions", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"Evictions", statistic:"Sum"}},
-        {id:"memcached_reclaimed", name:"Reclaimed", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"Reclaimed", statistic:"Sum"}},
-        {id:"memcached_delete_hits", name:"Delete hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"DeleteHits", statistic:"Sum"}},
-        {id:"memcached_delete_misses", name:"Delete misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"DeleteMisses", statistic:"Sum"}},
-        {id:"memcached_increment_hits", name:"Increment hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"IncrHits", statistic:"Sum"}},
-        {id:"memcached_increment_misses", name:"Increment misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"IncrMisses", statistic:"Sum"}},
-        {id:"memcached_decrement_hits", name:"Decrement hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"DecrHits", statistic:"Sum"}},
-        {id:"memcached_decrement_misses", name:"Decrement misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"DecrMisses", statistic:"Sum"}},
-        {id:"memcached_cas_hits", name:"CAS hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CasHits", statistic:"Sum"}},
-        {id:"memcached_cas_misses", name:"CAS misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CasMisses", statistic:"Sum"}},
-        {id:"memcached_cas_badval", name:"CAS bad values", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CasBadval", statistic:"Sum"}},
-        {id:"memcached_flush_commands", name:"Flush commands", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.cluster_id}, name:"CmdFlush", statistic:"Sum"}}
-      ] : [
-        {id:"redis_engine_cpu_utilization", name:"Engine CPU utilization", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"EngineCPUUtilization", statistic:"Average"}},
-        {id:"redis_cpu_utilization", name:"CPU utilization", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CPUUtilization", statistic:"Average"}},
-        {id:"redis_database_memory_usage_percentage", name:"Database memory usage", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"DatabaseMemoryUsagePercentage", statistic:"Average"}},
-        {id:"redis_database_memory_counted_for_evict", name:"Memory counted for eviction", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{ReplicationGroupId:stack.output.replication_group_id}, name:"DatabaseMemoryUsageCountedForEvictPercentage", statistic:"Average"}},
-        {id:"redis_database_capacity_usage_percentage", name:"Database capacity usage", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"DatabaseCapacityUsagePercentage", statistic:"Average"}},
-        {id:"redis_database_capacity_counted_for_evict", name:"Capacity counted for eviction", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{ReplicationGroupId:stack.output.replication_group_id}, name:"DatabaseCapacityUsageCountedForEvictPercentage", statistic:"Average"}},
-        {id:"redis_current_connections", name:"Current connections", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CurrConnections", statistic:"Average"}},
-        {id:"redis_new_connections", name:"New connections", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"NewConnections", statistic:"Sum"}},
-        {id:"redis_current_items", name:"Current items", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CurrItems", statistic:"Average"}},
-        {id:"redis_cache_hits", name:"Cache hits", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CacheHits", statistic:"Sum"}},
-        {id:"redis_cache_misses", name:"Cache misses", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CacheMisses", statistic:"Sum"}},
-        {id:"redis_cache_hit_rate", name:"Cache hit rate", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"CacheHitRate", statistic:"Average"}},
-        {id:"redis_evictions", name:"Evictions", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"Evictions", statistic:"Sum"}},
-        {id:"redis_bytes_used_for_cache", name:"Bytes used for cache", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"BytesUsedForCache", statistic:"Average"}},
-        {id:"redis_memory_fragmentation_ratio", name:"Memory fragmentation ratio", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"MemoryFragmentationRatio", statistic:"Average"}},
-        {id:"redis_swap_usage", name:"Swap usage", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"SwapUsage", statistic:"Average"}},
-        {id:"redis_freeable_memory", name:"Freeable memory", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"FreeableMemory", statistic:"Average"}},
-        {id:"redis_network_bytes_in", name:"Network bytes in", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"NetworkBytesIn", statistic:"Sum"}},
-        {id:"redis_network_bytes_out", name:"Network bytes out", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"NetworkBytesOut", statistic:"Sum"}},
-        {id:"redis_replication_lag", name:"Replication lag", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"ReplicationLag", statistic:"Average"}},
-        {id:"redis_save_in_progress", name:"Save in progress", type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:{CacheClusterId:stack.output.replication_group_member_cluster_id}, name:"SaveInProgress", statistic:"Average"}}
-      ]
+      map(
+        module.input.serverless_enabled ? [
+          {id:"serverless_cache_hit_rate", name:"Cache hit rate", metric:"CacheHitRate", statistic:"Average"},
+          {id:"serverless_cache_hits", name:"Cache hits", metric:"CacheHits", statistic:"Sum"},
+          {id:"serverless_cache_misses", name:"Cache misses", metric:"CacheMisses", statistic:"Sum"},
+          {id:"serverless_current_connections", name:"Current connections", metric:"CurrConnections", statistic:"Average"},
+          {id:"serverless_current_items", name:"Current items", metric:"CurrItems", statistic:"Average"},
+          {id:"serverless_bytes_used_for_cache", name:"Bytes used for cache", metric:"BytesUsedForCache", statistic:"Average"},
+          {id:"serverless_elasticache_processing_units", name:"ElastiCache processing units", metric:"ElastiCacheProcessingUnits", statistic:"Sum"},
+          {id:"serverless_network_bytes_in", name:"Network bytes in", metric:"NetworkBytesIn", statistic:"Sum"},
+          {id:"serverless_network_bytes_out", name:"Network bytes out", metric:"NetworkBytesOut", statistic:"Sum"},
+          {id:"serverless_total_commands", name:"Total commands", metric:"TotalCmdsCount", statistic:"Sum"},
+          {id:"serverless_get_type_commands", name:"Get-type commands", metric:"GetTypeCmds", statistic:"Sum"},
+          {id:"serverless_set_type_commands", name:"Set-type commands", metric:"SetTypeCmds", statistic:"Sum"},
+          {id:"serverless_key_based_commands", name:"Key-based commands", metric:"KeyBasedCmds", statistic:"Sum"}
+        ] : module.input.engine == "memcached" ? [
+          {id:"memcached_cpu_utilization", name:"CPU utilization", metric:"CPUUtilization", statistic:"Average"},
+          {id:"memcached_freeable_memory", name:"Freeable memory", metric:"FreeableMemory", statistic:"Average"},
+          {id:"memcached_swap_usage", name:"Swap usage", metric:"SwapUsage", statistic:"Average"},
+          {id:"memcached_current_connections", name:"Current connections", metric:"CurrConnections", statistic:"Average"},
+          {id:"memcached_new_connections", name:"New connections", metric:"NewConnections", statistic:"Sum"},
+          {id:"memcached_current_items", name:"Current items", metric:"CurrItems", statistic:"Average"},
+          {id:"memcached_bytes_used_for_cache", name:"Bytes used for cache", metric:"BytesUsedForCache", statistic:"Average"},
+          {id:"memcached_bytes_read", name:"Bytes read into Memcached", metric:"BytesReadIntoMemcached", statistic:"Sum"},
+          {id:"memcached_bytes_written", name:"Bytes written out from Memcached", metric:"BytesWrittenOutFromMemcached", statistic:"Sum"},
+          {id:"memcached_network_bytes_in", name:"Network bytes in", metric:"NetworkBytesIn", statistic:"Sum"},
+          {id:"memcached_network_bytes_out", name:"Network bytes out", metric:"NetworkBytesOut", statistic:"Sum"},
+          {id:"memcached_cmd_get", name:"Get commands", metric:"CmdGet", statistic:"Sum"},
+          {id:"memcached_cmd_set", name:"Set commands", metric:"CmdSet", statistic:"Sum"},
+          {id:"memcached_get_hits", name:"Get hits", metric:"GetHits", statistic:"Sum"},
+          {id:"memcached_get_misses", name:"Get misses", metric:"GetMisses", statistic:"Sum"},
+          {id:"memcached_evictions", name:"Evictions", metric:"Evictions", statistic:"Sum"},
+          {id:"memcached_reclaimed", name:"Reclaimed", metric:"Reclaimed", statistic:"Sum"},
+          {id:"memcached_delete_hits", name:"Delete hits", metric:"DeleteHits", statistic:"Sum"},
+          {id:"memcached_delete_misses", name:"Delete misses", metric:"DeleteMisses", statistic:"Sum"},
+          {id:"memcached_increment_hits", name:"Increment hits", metric:"IncrHits", statistic:"Sum"},
+          {id:"memcached_increment_misses", name:"Increment misses", metric:"IncrMisses", statistic:"Sum"},
+          {id:"memcached_decrement_hits", name:"Decrement hits", metric:"DecrHits", statistic:"Sum"},
+          {id:"memcached_decrement_misses", name:"Decrement misses", metric:"DecrMisses", statistic:"Sum"},
+          {id:"memcached_cas_hits", name:"CAS hits", metric:"CasHits", statistic:"Sum"},
+          {id:"memcached_cas_misses", name:"CAS misses", metric:"CasMisses", statistic:"Sum"},
+          {id:"memcached_cas_badval", name:"CAS bad values", metric:"CasBadval", statistic:"Sum"},
+          {id:"memcached_flush_commands", name:"Flush commands", metric:"CmdFlush", statistic:"Sum"}
+        ] : [
+          {id:"redis_engine_cpu_utilization", name:"Engine CPU utilization", metric:"EngineCPUUtilization", statistic:"Average"},
+          {id:"redis_cpu_utilization", name:"CPU utilization", metric:"CPUUtilization", statistic:"Average"},
+          {id:"redis_database_memory_usage_percentage", name:"Database memory usage", metric:"DatabaseMemoryUsagePercentage", statistic:"Average"},
+          {id:"redis_database_memory_counted_for_evict", name:"Memory counted for eviction", metric:"DatabaseMemoryUsageCountedForEvictPercentage", statistic:"Average", scope:"replication_group"},
+          {id:"redis_database_capacity_usage_percentage", name:"Database capacity usage", metric:"DatabaseCapacityUsagePercentage", statistic:"Average"},
+          {id:"redis_database_capacity_counted_for_evict", name:"Capacity counted for eviction", metric:"DatabaseCapacityUsageCountedForEvictPercentage", statistic:"Average", scope:"replication_group"},
+          {id:"redis_current_connections", name:"Current connections", metric:"CurrConnections", statistic:"Average"},
+          {id:"redis_new_connections", name:"New connections", metric:"NewConnections", statistic:"Sum"},
+          {id:"redis_current_items", name:"Current items", metric:"CurrItems", statistic:"Average"},
+          {id:"redis_cache_hits", name:"Cache hits", metric:"CacheHits", statistic:"Sum"},
+          {id:"redis_cache_misses", name:"Cache misses", metric:"CacheMisses", statistic:"Sum"},
+          {id:"redis_cache_hit_rate", name:"Cache hit rate", metric:"CacheHitRate", statistic:"Average"},
+          {id:"redis_evictions", name:"Evictions", metric:"Evictions", statistic:"Sum"},
+          {id:"redis_bytes_used_for_cache", name:"Bytes used for cache", metric:"BytesUsedForCache", statistic:"Average"},
+          {id:"redis_memory_fragmentation_ratio", name:"Memory fragmentation ratio", metric:"MemoryFragmentationRatio", statistic:"Average"},
+          {id:"redis_swap_usage", name:"Swap usage", metric:"SwapUsage", statistic:"Average"},
+          {id:"redis_freeable_memory", name:"Freeable memory", metric:"FreeableMemory", statistic:"Average"},
+          {id:"redis_network_bytes_in", name:"Network bytes in", metric:"NetworkBytesIn", statistic:"Sum"},
+          {id:"redis_network_bytes_out", name:"Network bytes out", metric:"NetworkBytesOut", statistic:"Sum"},
+          {id:"redis_replication_lag", name:"Replication lag", metric:"ReplicationLag", statistic:"Average"},
+          {id:"redis_save_in_progress", name:"Save in progress", metric:"SaveInProgress", statistic:"Average"}
+        ],
+        {
+          {id:#.id, name:#.name, type:"line", source:{type:"cloudwatch", aws_account_id:module.input.aws_account_id, namespace:"AWS/ElastiCache", region:stack.output.region, dimensions:#.scope == "replication_group" ? {ReplicationGroupId:stack.output.replication_group_id} : module.input.serverless_enabled ? {CacheName:module.input.name} : module.input.engine == "memcached" ? {CacheClusterId:stack.output.cluster_id} : {CacheClusterId:stack.output.replication_group_member_cluster_id}, name:#.metric, statistic:#.statistic}}
+        }
+      )
       >>
   readme: |-
     Creates and manages Amazon ElastiCache for Redis, Valkey, Memcached, or serverless Redis-compatible caches.
