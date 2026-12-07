@@ -34,7 +34,7 @@ Without `certificate_validation_wait_enabled`, the new certificate may still be 
 
 ### Deleting the old certificate with Terraform (1.3.0)
 
-`retired_certificate_arns` deletes the certificates 1.2.1 stopped managing, in two applies:
+`retired_certificate_arns` deletes the certificates 1.2.1 stopped managing, in two applies (the module must be the root configuration, see Usage):
 
 1. Add the old certificate's ARN and apply. The `import` block brings it into state as `aws_acm_certificate.retired["<arn>"]`; the plan shows an import and no changes (`ignore_changes = all`).
 2. Apply every stack that uses the certificate so it switches to `certificate_arn`, and check that the old certificate's **In use by** list in ACM is empty.
@@ -48,6 +48,8 @@ Remove an ARN only once nothing uses the certificate: ACM refuses to delete a ce
 - **CloudFront**: The certificate must be in **us-east-1** (N. Virginia), regardless of where other resources live.
 
 ## Usage
+
+**Root module only from 1.3.0.** The `retired_certificate_arns` cleanup uses an `import` block, and Terraform and OpenTofu allow `import` blocks only in the root module, so 1.3.0 and later fail to load when called with a `module` block. Ravion runs this module as the root of its stack. To call it from your own configuration, stay on `rvn-acm-certificate@1.2.1`; the examples below apply to that version.
 
 ### Default — output CNAMEs only
 
