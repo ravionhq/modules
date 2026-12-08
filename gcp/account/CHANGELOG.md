@@ -1,4 +1,4 @@
-# Ravion GCP project setup — changelog
+# Ravion GCP account module — changelog
 
 Customer-facing. Each entry says what Ravion can do in the project after
 running that version, in plain words. The newest version is at the top and
@@ -6,6 +6,11 @@ must match `VERSION`.
 
 ## 1.2.0
 
+- The module is published as `rvn-gcp-account` (tag
+  `rvn-gcp-account@<version>`, directory `gcp/account`), and Ravion's setup
+  command installs it into `~/ravion-gcp-account/<connection id>` in Cloud
+  Shell. An install that 1.0.0 left in `~/ravion-gcp-setup/<connection id>`
+  moves there, with its Terraform state and your own files.
 - You choose the Ravion products the setup prepares the project for
   (`products`): `sandboxes` (CI pipelines, GitHub runners and sandboxes) and
   `terraform` (Terraform plan and apply steps, which need `sandboxes`). The

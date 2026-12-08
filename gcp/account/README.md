@@ -1,4 +1,4 @@
-# Ravion GCP project setup (Terraform)
+# Ravion GCP account module (Terraform)
 
 Connects one Google Cloud project to Ravion with **workload identity
 federation**. No service account keys are created or shared: Ravion's
@@ -97,11 +97,11 @@ characters.
 
 ## Versions
 
-Each version is tagged `rvn-gcp-setup@<version>` in this repository, and
+Each version is tagged `rvn-gcp-account@<version>` in this repository, and
 [`CHANGELOG.md`](CHANGELOG.md) says what it changes. The setup command Ravion
 shows fetches that tag, checks that its files are exactly the ones Ravion
 expects for the version (by their git tree id), and copies the module into
-`~/ravion-gcp-setup/<connection id>` in Cloud Shell. To see what an upgrade
+`~/ravion-gcp-account/<connection id>` in Cloud Shell. To see what an upgrade
 changes before applying it, diff the two tags, or run `terraform plan` with the
 new version.
 
@@ -111,13 +111,13 @@ You choose where the setup keeps its Terraform state when Ravion gives you the
 setup command.
 
 - **Ravion's state backend** (the default): a workspace named
-  `gcp-setup-<connection id>`, so the state does not depend on one person's
+  `gcp-account-<connection id>`, so the state does not depend on one person's
   Cloud Shell home, and two runs cannot apply at once (the workspace is locked
   while Terraform runs). The command writes the backend configuration to
   `ravion-state-backend.tf` next to the module and hands Terraform a token,
   valid for a few hours, that reads and writes that one workspace only.
 - **Your own backend**: add a backend configuration to the setup directory,
-  for example `~/ravion-gcp-setup/<connection id>/backend.tf` with a `gcs`
+  for example `~/ravion-gcp-account/<connection id>/backend.tf` with a `gcs`
   backend. Until there is one, the command installs the module and stops,
   saying where to put it, so the state never ends up in a local file by
   accident. Upgrades replace only the module's own files, so yours stays.
@@ -131,7 +131,7 @@ command again. A backend that already holds other state refuses the move, and
 the command stops.
 
 With Ravion's state backend, Ravion also gives you a command that saves the
-current state to `~/ravion-gcp-setup/<connection id>.tfstate`.
+current state to `~/ravion-gcp-account/<connection id>.tfstate`.
 
 Ravion never holds `iam.roles.update` on its own roles: upgrades always run
 with your credentials.

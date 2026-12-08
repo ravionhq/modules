@@ -1,4 +1,4 @@
-# Ravion GCP project setup. See README.md.
+# Ravion GCP account module (rvn-gcp-account). See README.md.
 #
 # Everything Ravion may do in the project comes from catalog.gen.tf.json,
 # which is generated from Ravion's purpose catalog: one service account and one

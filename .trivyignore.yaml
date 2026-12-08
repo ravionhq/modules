@@ -51,5 +51,5 @@ misconfigurations:
   # narrow it with runner_sa_roles.
   - id: GCP-0007
     paths:
-      - gcp/setup/main.tf
+      - gcp/account/main.tf
     statement: Runner default of roles/editor is documented and set by the customer through runner_sa_roles.
