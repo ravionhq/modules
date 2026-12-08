@@ -1,0 +1,6 @@
+id: azure_region
+immutable: true
+label: Region
+required: true
+type: string
+values: $values:azure/regions

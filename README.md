@@ -41,6 +41,9 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `monitoring/` | `cloudwatch`      | AWS CloudWatch alarms and dashboards                                   | Planned |
 | `networking/` | `alb`             | Standalone AWS Application Load Balancer with shared HTTP/HTTPS listeners and alarms enabled by default | v1.0.0  |
 | `networking/` | `alternat`        | Highly available alterNAT NAT instances for any VPC, with route table discovery, automatic per-AZ placement, and failover to an existing or standby NAT gateway (includes `rvn-aws-alternat` module definition) | Unreleased |
+| `networking/` | `azure_dns`       | Azure DNS public zones and Azure Private DNS zones with virtual network links, records, and alias records for Azure resources (includes `rvn-azure-dns` module definition) | Unreleased |
+| `networking/` | `azure_lb`        | Azure Standard Load Balancer (public or internal, passthrough) with static frontend IP, backend pool, health probe, load-balancing rules or HA ports, and backend NSG rules | Unreleased |
+| `networking/` | `azure_vnet`      | Azure virtual network with private, public, database, and private endpoint subnets, NAT gateway, Private Link DNS zones, NSGs, application security groups, peering, and flow logs (includes `rvn-azure-network` module definition) | Unreleased |
 | `networking/` | `eips`            | AWS Elastic IP pool with deterministic Name tags and `/32` CIDR outputs | v1.0.0  |
 | `networking/` | `nlb`             | AWS Network Load Balancers                                             | v1.0.0  |
 | `networking/` | `route53`         | AWS Route53 hosted zones and records                                   | v1.0.0  |
@@ -80,6 +83,8 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-aws-network` | VPC Network | v1.4.0 | `networking/vpc/` |
 | `rvn-aws-secret` | AWS Secret | v1.1.1 | `security/secret/` |
 | `rvn-aws-static` | Static Hosting | v1.10.0 | `hosting/static_site/` |
+| `rvn-azure-dns` | Azure DNS | v0.1.0 | `networking/azure_dns/` |
+| `rvn-azure-network` | Azure Virtual Network | v0.1.0 | `networking/azure_vnet/` |
 | `rvn-cloudfront` | CloudFront CDN | v1.9.0 | `cdn/cloudfront/` |
 | `rvn-ec2-service` | EC2 Service | v2.7.1 | `compute/ec2_service/` |
 | `rvn-ecs-cluster` | ECS Cluster | v2.6.0 | `compute/ecs_cluster/` |

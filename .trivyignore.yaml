@@ -44,3 +44,11 @@ misconfigurations:
     paths:
       - networking/alternat/.terraform/modules/alternat/Dockerfile
     statement: Upstream alterNAT Lambda image Dockerfile; unused because the wrapper deploys zip packages.
+
+  # A public passthrough load balancer exists to accept internet clients, and
+  # its backends see their source IPs, so the backends' NSG must allow them.
+  # Callers narrow ingress_source_address_prefixes when clients are known.
+  - id: AZU-0047
+    paths:
+      - networking/azure_lb/network_security_rules.tf
+    statement: Reusable module knob; public load balancer clients default to Internet and callers can narrow them.
