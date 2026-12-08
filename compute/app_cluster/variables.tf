@@ -154,7 +154,7 @@ variable "ingress_cidr_blocks" {
 variable "ssl_policy" {
   type        = string
   description = "Security policy of the TLS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 
   validation {
     condition     = can(regex("^ELBSecurityPolicy-", var.ssl_policy))

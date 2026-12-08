@@ -299,7 +299,7 @@ spec:
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|----------|
 | certificate_arns | ACM certificate ARNs for the HTTPS listener. The first ARN is the default certificate; additional ARNs are attached for SNI | `list(string)` | `[]` | no |
-| ssl_policy | The SSL policy for the HTTPS listener | `string` | `"ELBSecurityPolicy-TLS13-1-2-2021-06"` | no |
+| ssl_policy | The SSL policy for the HTTPS listener | `string` | `"ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"` | no |
 
 ### Default Action
 
@@ -812,13 +812,15 @@ The ALB will select the appropriate certificate based on the SNI hostname in the
 
 ### What SSL policy should I use?
 
-The default `ELBSecurityPolicy-TLS13-1-2-2021-06` is recommended for most use cases:
+The default `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` is recommended for most use cases. It offers hybrid post-quantum key exchange (ML-KEM, including `X25519MLKEM768`) to TLS 1.3 clients that support it, and still accepts TLS 1.2 clients with classical ECDHE key exchange:
 
-| Policy | TLS Versions | Use Case |
-|--------|--------------|----------|
-| `ELBSecurityPolicy-TLS13-1-2-2021-06` (default) | TLS 1.2, 1.3 | Recommended for most workloads |
-| `ELBSecurityPolicy-TLS13-1-3-2021-06` | TLS 1.3 only | Maximum security, modern clients only |
-| `ELBSecurityPolicy-TLS-1-2-2017-01` | TLS 1.2 | Legacy compatibility |
+| Policy | TLS Versions | Post-quantum key exchange | Use Case |
+|--------|--------------|---------------------------|----------|
+| `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` (default) | TLS 1.2, 1.3 | Yes (TLS 1.3) | Recommended for most workloads |
+| `ELBSecurityPolicy-TLS13-1-3-PQ-2025-09` | TLS 1.3 only | Yes | Maximum security, modern clients only |
+| `ELBSecurityPolicy-TLS13-1-2-Res-FIPS-PQ-2025-09` | TLS 1.2, 1.3 | Yes (TLS 1.3) | FIPS 140-3 workloads |
+
+Policies without `PQ` in their name, such as `ELBSecurityPolicy-TLS13-1-2-2021-06`, offer only classical key exchange. The certificate itself stays RSA or ECDSA: Elastic Load Balancing and ACM do not support post-quantum (ML-DSA) certificates yet.
 
 ### Why does the module create a security group instead of accepting one?
 
@@ -843,7 +845,7 @@ resource "aws_security_group_rule" "ecs_from_alb" {
 
 ## Security Considerations
 
-- **TLS 1.3**: The default SSL policy (`ELBSecurityPolicy-TLS13-1-2-2021-06`) enforces TLS 1.2 or 1.3.
+- **TLS 1.3 and post-quantum key exchange**: The default SSL policy (`ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`) enforces TLS 1.2 or 1.3 and offers hybrid post-quantum (ML-KEM) key exchange on TLS 1.3.
 - **Invalid Headers**: `invalid_header_drop_enabled` is enabled by default to prevent HTTP header injection attacks.
 - **Desync Protection**: `desync_mitigation_mode` is set to `defensive` by default to protect against HTTP desync attacks.
 - **WAF Integration**: Optionally attach a WAFv2 Web ACL for additional protection.

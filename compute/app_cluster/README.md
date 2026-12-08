@@ -131,7 +131,7 @@ The module's definition charts these on the Metrics tab beside the load balancer
 | public_subnet_ids | Public subnets for the load balancer | `list(string)` | n/a | yes |
 | router_subnet_ids | Subnets Ravion may launch the router in, in Availability Zones the public subnets cover. The router needs outbound HTTPS | `list(string)` | n/a | yes |
 | ingress_cidr_blocks | IPv4 CIDR blocks allowed to reach the load balancer on 443 and 80. An empty list allows none | `list(string)` | `["0.0.0.0/0"]` | no |
-| ssl_policy | Security policy of the TLS listener | `string` | `"ELBSecurityPolicy-TLS13-1-2-2021-06"` | no |
+| ssl_policy | Security policy of the TLS listener | `string` | `"ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"` | no |
 | ssm_enabled | Add Session Manager access to the router's role | `bool` | `true` | no |
 | secrets | Secrets the apps may read, each with the environment variable `name` an app reads it as and a `value_from`: a Secrets Manager secret ARN, optionally followed by `:<JSON key>:<version stage>:<version ID>`, or an SSM parameter ARN. An app names the ones it wants under `secrets` in `ravion-app.yaml`. Empty leaves the secrets role with no policy | `list(object({name = string, value_from = string}))` | `[]` | no |
 | execution_environment_id | The Ravion execution environment whose sandbox pool runs the apps. Only its sandbox hosts may assume the secrets role | `string` | n/a | yes |

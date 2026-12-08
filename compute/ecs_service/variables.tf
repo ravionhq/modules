@@ -652,7 +652,7 @@ variable "load_balancer_attachment" {
       container_port  = number
       target_protocol = string
       certificate_arn = optional(string)
-      ssl_policy      = optional(string, "ELBSecurityPolicy-TLS13-1-2-2021-06")
+      ssl_policy      = optional(string, "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09")
       alpn_policy     = optional(string)
     })), [])
 

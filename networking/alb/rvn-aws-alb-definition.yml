@@ -3,8 +3,8 @@ definition:
   name: AWS Application Load Balancer
   description: Standalone Application Load Balancer (ALB) with HTTP/HTTPS listeners that multiple services can attach listener rules to.
 release:
-  version: 1.5.1
-  description: Plans no longer fail with "argument must not be null" when the load balancer alarms have no notification actions.
+  version: 1.6.0
+  description: 'The HTTPS listener now defaults to the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. TLS 1.2 clients now need an ECDHE cipher with AES-GCM. Listeners with an SSL policy set are unchanged.'
 module:
   inputs:
     - id: network
@@ -98,7 +98,7 @@ module:
       type: string
       description: SSL policy for the HTTPS listener.
       collapsible: true
-      placeholder: ELBSecurityPolicy-TLS13-1-2-2021-06
+      placeholder: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
       show_when:
         https_listener_enabled: true
     - id: http_to_https_redirect_enabled

@@ -215,6 +215,8 @@ run "rolling_service_with_multiple_nlb_listeners" {
           container_port  = 5443
           target_protocol = "TLS"
           certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/12345678-1234-1234-1234-123456789012"
+          # The rvn-ecs-nlb definition sends null when the listener has no SSL policy of its own.
+          ssl_policy = null
         },
       ]
     }
@@ -223,6 +225,11 @@ run "rolling_service_with_multiple_nlb_listeners" {
   assert {
     condition     = aws_lb_listener.nlb[0].port == 5000 && aws_lb_listener.nlb_additional["5443"].port == 5443
     error_message = "Should create the primary and additional NLB listeners on their configured ports"
+  }
+
+  assert {
+    condition     = aws_lb_listener.nlb_additional["5443"].ssl_policy == "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+    error_message = "A TLS listener without its own SSL policy should default to the post-quantum (ML-KEM) TLS policy"
   }
 
   assert {

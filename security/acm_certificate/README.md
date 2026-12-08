@@ -9,7 +9,28 @@ Requests an AWS Certificate Manager (ACM) **public** certificate using **DNS val
 - **Optional**: `route53_validation_records_creation_enabled` + `route53_zone_id` to create validation CNAMEs in a single Route53 public hosted zone
 - **Optional**: `certificate_validation_wait_enabled` to add `aws_acm_certificate_validation` (apply waits until the certificate is **ISSUED**)
 - Ordered domain list with the first domain as primary and the remaining domains as Subject Alternative Names (SANs)
+- ECDSA P-384 key (`key_algorithm = EC_secp384r1`)
 - Tags and `create_before_destroy` lifecycle on the certificate
+- Upgrades never delete a certificate that may still be in use (see below)
+
+## Key algorithm
+
+Certificates use ECDSA P-384 (`EC_secp384r1`). This is a deliberate classical choice until ACM issues ML-DSA certificates: ACM, CloudFront, ALB, NLB and API Gateway accept only RSA and ECDSA certificates today. Key exchange is post-quantum separately, through the load balancer's TLS policy.
+
+Every service this certificate attaches to accepts P-384: CloudFront (ECDSA 256- and 384-bit), Application Load Balancers (all ECDSA certificates), Network Load Balancers (ECDSA 256, 384 and 521) and API Gateway custom domains.
+
+### Upgrading from 1.1.x or 1.2.0
+
+ACM can't change a certificate's key, so the first apply on 1.2.1 requests a new P-384 certificate and **stops managing the old one without deleting it**:
+
+1. The new certificate (`aws_acm_certificate.p384`) validates with the **same DNS CNAME records** as the old one, because ACM derives the validation record from the AWS account and domain. Records at another DNS provider need no change. Route53 validation records (when enabled) are recreated with the same name and value; the few seconds without the record affect only validation, not traffic.
+2. With `certificate_validation_wait_enabled`, `certificate_arn` comes from the validation resource, so it's known only once the new certificate is **ISSUED**, and consumers never attach a pending certificate.
+3. The old certificate leaves Terraform state (`removed` with `destroy = false`) and stays in ACM, so whatever uses it keeps serving. Consumers in the same stack switch to the new ARN in the same apply; consumers in another stack switch when that stack applies. Ravion starts a referencing module's run after this one succeeds.
+4. Once the old certificate's **In use by** list in ACM is empty, delete it in ACM. Left alone, it isn't renewed and expires.
+
+1.2.0 deleted the old certificate in the same apply instead. That fails when another stack uses the certificate, because ACM refuses to delete a certificate in use and Ravion runs the consuming stack only after this one succeeds. Skip 1.2.0; on 1.2.1 a stack that already applied 1.2.0 gets one more new certificate the same way.
+
+Without `certificate_validation_wait_enabled`, the new certificate may still be `PENDING_VALIDATION` for a few minutes after this stack applies; a consumer applied in that window fails without changing its listener, so check `certificate_status` is `ISSUED` first.
 
 ## Regional notes
 

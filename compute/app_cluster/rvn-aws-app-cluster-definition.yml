@@ -4,8 +4,8 @@ definition:
   name: App Cluster
   description: Runs the apps you deploy with ravion deploy, each in its own sandbox on an execution environment's sandbox pool, and serves them under a managed wildcard domain and your own domains through a Network Load Balancer and a router that wakes a paused app on request.
 release:
-  version: 0.2.0
-  description: 'Apps can read secrets: list each secret the cluster''s apps may read, with the environment variable name they read it as, and an app names the ones it wants under `secrets` in ravion-app.yaml. Each app''s sandbox reads them itself, as a new role, rvn-ci-app-secrets-<module instance id>, which can read only the secrets you list. Only the cluster''s sandbox hosts, in your account, may assume the role. Ravion''s own roles cannot.'
+  version: 0.3.0
+  description: 'The Network Load Balancer TLS listener now uses the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. TLS 1.2 clients now need an ECDHE cipher with AES-GCM.'
 module:
   outputs:
     - id: wildcard_domain_name

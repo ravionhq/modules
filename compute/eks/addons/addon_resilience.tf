@@ -17,7 +17,9 @@
 #      never removes the only copy.
 #   3. karpenter.sh/do-not-disrupt on single-replica stores (Prometheus, Loki,
 #      Tempo, the Thanos compactor), which cannot be budgeted without blocking
-#      every drain, so consolidation never moves them mid-write.
+#      every drain, so consolidation never moves them mid-write. On their own
+#      NodePool a bounded drain (addon_stateful_node_pool_termination_grace_period)
+#      keeps that from stalling a node's deletion forever.
 #   4. Requests that match what each component uses, so the node it lands on
 #      can hold it.
 #

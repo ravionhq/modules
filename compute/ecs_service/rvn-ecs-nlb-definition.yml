@@ -3,8 +3,8 @@ definition:
   name: ECS Network Service
   description: Network Load Balanced ECS service for exposing one to five TCP, UDP, or TLS ports through an ECS cluster Network Load Balancer.
 release:
-  version: 2.8.0
-  description: Turn off SOCI lazy loading on Fargate services to shorten image builds.
+  version: 2.9.0
+  description: 'TLS listeners now default to the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. Listeners left on the previous default, ELBSecurityPolicy-TLS13-1-2-2021-06, move to it too. TLS 1.2 clients now need an ECDHE cipher with AES-GCM. Listeners with any other SSL policy are unchanged.'
 module:
   inputs:
     - id: section_cluster
@@ -110,7 +110,7 @@ module:
           type: string
           description: SSL policy for this TLS listener.
           collapsible: true
-          default: ELBSecurityPolicy-TLS13-1-2-2021-06
+          default: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
           show_when:
             listener_protocol: TLS
         - id: tls_alpn_policy
@@ -317,7 +317,8 @@ module:
                     "protocol": #.listener_protocol, "container_port": #.container_port, "target_protocol":
                     (#.listener_protocol == "TLS" ? #.tls_target_protocol : #.listener_protocol),
                     "certificate_arn": (#.listener_protocol == "TLS" ? #.tls_certificate_arn : nil),
-                    "ssl_policy": (#.listener_protocol == "TLS" ? #.tls_ssl_policy : nil), "alpn_policy":
+                    "ssl_policy": (#.listener_protocol == "TLS" && #.tls_ssl_policy != "ELBSecurityPolicy-TLS13-1-2-2021-06"
+                    ? #.tls_ssl_policy : nil), "alpn_policy":
                     (#.listener_protocol == "TLS" && #.tls_alpn_policy != "None" ? #.tls_alpn_policy : nil)}) >>
                   target_group:
                     deregistration_delay: << module.input.deregistration_delay >>
@@ -551,7 +552,7 @@ module:
     | UDP               | UDP protocols                                   | Sends UDP traffic to the container port              |
     | TLS               | TLS termination or re-encryption at Layer 4     | Uses TLS certificate settings and TLS target protocol |
 
-    Each TLS listener requires its own ACM certificate module reference. TLS SSL policy defaults to `ELBSecurityPolicy-TLS13-1-2-2021-06`. TLS ALPN policy is optional; leave it as None unless clients need a specific ALPN behavior. TLS target protocol controls traffic from the NLB to the ECS task: use TCP when the NLB terminates TLS, or TLS when the task should receive encrypted backend traffic.
+    Each TLS listener requires its own ACM certificate module reference. TLS SSL policy defaults to `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. TLS ALPN policy is optional; leave it as None unless clients need a specific ALPN behavior. TLS target protocol controls traffic from the NLB to the ECS task: use TCP when the NLB terminates TLS, or TLS when the task should receive encrypted backend traffic.
 
     Source IP stickiness is off by default. Enable it when repeat traffic from the same source IP should stay on the same task when possible.
 
@@ -681,7 +682,7 @@ module:
     | Container port                   | Yes      | 3000                     | Container port targeted by each listener         |
     | Deploy-provided environment variables | No  | -                        | Names a pipeline deploy step may set to plain values; `PORT` is reserved |
     | TLS certificate                  | Yes*     | -                        | Required for each TLS listener                   |
-    | TLS SSL policy                   | No       | ELBSecurityPolicy-TLS13-1-2-2021-06 | SSL policy for each TLS listener        |
+    | TLS SSL policy                   | No       | ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 | SSL policy for each TLS listener        |
     | TLS ALPN policy                  | No       | None                     | Optional ALPN behavior for each TLS listener     |
     | TLS target protocol              | Yes*     | TCP                      | Backend protocol for each TLS listener           |
     | NLB ingress CIDRs                | No       | 0.0.0.0/0                | CIDRs allowed to reach the public NLB listener   |
