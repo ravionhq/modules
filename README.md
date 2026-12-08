@@ -68,7 +68,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 
 | Definition | Name | Version | Module path |
 | ---------- | ---- | ------- | ----------- |
-| `rvn-acm-certificate` | ACM Certificate | v1.1.2 | `security/acm_certificate/` |
+| `rvn-acm-certificate` | ACM Certificate | v1.2.1 | `security/acm_certificate/` |
 | `rvn-aurora` | Aurora Database | v1.7.0 | `database/aurora/` |
 | `rvn-aws-alb` | AWS Application Load Balancer | v1.6.0 | `networking/alb/` |
 | `rvn-aws-alternat` | alterNAT | v0.2.1 | `networking/alternat/` |
@@ -82,7 +82,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-aws-secret` | AWS Secret | v1.1.1 | `security/secret/` |
 | `rvn-aws-static` | Static Hosting | v1.10.0 | `hosting/static_site/` |
 | `rvn-cloudfront` | CloudFront CDN | v1.9.0 | `cdn/cloudfront/` |
-| `rvn-ec2-service` | EC2 Service | v2.7.0 | `compute/ec2_service/` |
+| `rvn-ec2-service` | EC2 Service | v2.7.1 | `compute/ec2_service/` |
 | `rvn-ecs-cluster` | ECS Cluster | v2.6.0 | `compute/ecs_cluster/` |
 | `rvn-ecs-nlb` | ECS Network Service | v2.9.0 | `compute/ecs_service/` |
 | `rvn-ecs-web` | ECS Web Service | v2.11.0 | `compute/ecs_service/` |
@@ -93,8 +93,8 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-eks-cluster` | EKS Cluster | v1.0.0 | `compute/eks/` |
 | `rvn-eks-web` | EKS Web Service | v2.0.0 | `compute/eks_service/` |
 | `rvn-eks-worker` | EKS Worker | v2.0.0 | `compute/eks_service/` |
-| `rvn-elasticache` | ElastiCache | v1.1.2 | `cache/elasticache/` |
-| `rvn-lambda` | Lambda Function | v2.4.0 | `compute/lambda/` |
+| `rvn-elasticache` | ElastiCache | v1.1.3 | `cache/elasticache/` |
+| `rvn-lambda` | Lambda Function | v2.5.0 | `compute/lambda/` |
 | `rvn-rds` | RDS Database | v1.6.0 | `database/rds/` |
 | `rvn-rds-proxy` | RDS Proxy | v0.2.1 | `database/rds-proxy/` |
 | `rvn-route53` | Route 53 DNS | v1.1.1 | `networking/route53/` |

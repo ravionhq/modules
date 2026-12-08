@@ -192,8 +192,8 @@ variable "timeout" {
   default     = 3
 
   validation {
-    condition     = var.timeout >= 1 && var.timeout <= 900
-    error_message = "The timeout must be between 1 and 900 seconds."
+    condition     = var.timeout >= 1 && var.timeout <= 1800
+    error_message = "The timeout must be between 1 and 1800 seconds (30 minutes)."
   }
 }
 
