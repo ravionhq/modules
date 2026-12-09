@@ -567,3 +567,9 @@ variable "ravion_aws_region" {
   description = "AWS region the per-service cert lives in. Defaults to the module region."
   default     = null
 }
+
+variable "gateway_api_enabled" {
+  type        = bool
+  description = "When true, routing and target groups are managed in-cluster by Kubernetes Gateway API (HTTPRoute + TargetGroupConfiguration) and Argo Rollouts instead of Terraform-owned aws_lb_target_group and aws_lb_listener_rule resources."
+  default     = false
+}

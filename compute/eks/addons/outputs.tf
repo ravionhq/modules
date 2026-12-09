@@ -683,3 +683,28 @@ output "mimir_role_arn" {
   description = "IAM role Mimir's components assume through Pod Identity to read and write its bucket (null unless mimir is selected)."
   value       = local.mimir_enabled ? module.mimir_role[0].role_arn : null
 }
+
+output "gateway_api_enabled" {
+  description = "True when Kubernetes Gateway API and shared ALB Gateways are enabled on this cluster."
+  value       = var.gateway_api_enabled
+}
+
+output "argo_rollouts_enabled" {
+  description = "True when Argo Rollouts with the Gateway API traffic router plugin is installed on this cluster."
+  value       = var.argo_rollouts_enabled
+}
+
+output "gateway_namespace" {
+  description = "Namespace hosting the shared Gateway API Gateway resources (null when gateway_api_enabled is false)."
+  value       = var.gateway_api_enabled ? var.gateway_api_namespace : null
+}
+
+output "public_gateway_name" {
+  description = "Name of the shared internet-facing Gateway API Gateway (null unless gateway_api_enabled and public_alb_creation_enabled)."
+  value       = var.gateway_api_enabled && var.public_alb_creation_enabled ? "public-alb" : null
+}
+
+output "private_gateway_name" {
+  description = "Name of the shared internal Gateway API Gateway (null unless gateway_api_enabled and private_alb_creation_enabled)."
+  value       = var.gateway_api_enabled && var.private_alb_creation_enabled ? "private-alb" : null
+}

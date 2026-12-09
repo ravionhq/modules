@@ -106,7 +106,9 @@ resource "ravion_aws_acm_certificate" "svc" {
   module_instance_id = var.module_instance_id
   aws_account_id     = var.ravion_aws_account_id
   aws_region         = coalesce(var.ravion_aws_region, local.region)
-  target_arn         = var.cluster_https_listener_arn
+  # In Gateway API mode AWS Load Balancer Controller auto-discovers matching
+  # ACM certificates from HTTPRoute hostnames, so target_arn is omitted.
+  target_arn = var.gateway_api_enabled ? null : var.cluster_https_listener_arn
 
   lifecycle {
     precondition {
@@ -118,7 +120,7 @@ resource "ravion_aws_acm_certificate" "svc" {
       error_message = "ravion_aws_account_id is required when the domains list includes a custom (non-wildcard) domain."
     }
     precondition {
-      condition     = length(local.custom_domains) == 0 || (var.cluster_https_listener_arn != null && var.cluster_https_listener_arn != "")
+      condition     = var.gateway_api_enabled || length(local.custom_domains) == 0 || (var.cluster_https_listener_arn != null && var.cluster_https_listener_arn != "")
       error_message = "cluster_https_listener_arn is required when the domains list includes a custom (non-wildcard) domain."
     }
     precondition {
@@ -160,7 +162,7 @@ resource "ravion_domain" "custom" {
 # quota), together routing all of this service's hostnames to its target group.
 # Each chunk gets its own priority (base + chunk index).
 resource "aws_lb_listener_rule" "ravion" {
-  for_each = local.ravion_managed && length(local.ravion_host_headers) > 0 ? {
+  for_each = !var.gateway_api_enabled && local.ravion_managed && length(local.ravion_host_headers) > 0 ? {
     for idx, chunk in local.ravion_host_header_chunks : idx => chunk
   } : {}
 

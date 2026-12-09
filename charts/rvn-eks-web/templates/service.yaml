@@ -33,3 +33,31 @@ spec:
     {{- else }}
     {{- include "rvn-eks-web.selectorLabels" . | nindent 4 }}
     {{- end }}
+{{- if .Values.rollout.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "rvn-eks-web.canaryServiceName" . }}
+  labels:
+    {{- include "rvn-eks-web.labels" . | nindent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  {{- with .Values.service.trafficDistribution }}
+  trafficDistribution: {{ . }}
+  {{- end }}
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.targetPort | default "http" }}
+      protocol: TCP
+      {{- with .Values.service.appProtocol }}
+      appProtocol: {{ . }}
+      {{- end }}
+  selector:
+    {{- include "rvn-eks-web.selectorLabels" . | nindent 4 }}
+{{- end }}

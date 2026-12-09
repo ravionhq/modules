@@ -1,0 +1,14 @@
+gatewayClassName: alb
+
+gateways: []
+# Example entry:
+# - name: public-alb
+#   scheme: internet-facing
+#   subnets: ["subnet-aaa", "subnet-bbb"]
+#   httpsEnabled: true
+#   defaultCertificateArn: "arn:aws:acm:..."
+#   sslPolicy: "ELBSecurityPolicy-TLS13-1-2-2021-06"
+#   idleTimeoutSeconds: 60
+#   deletionProtectionEnabled: false
+#   wafv2AclArn: ""
+#   tags: {}

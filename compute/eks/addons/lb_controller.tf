@@ -15,6 +15,7 @@ locals {
   # aws_load_balancer_controller_enabled opt-in for Ingress/LoadBalancer-resource use.
   lb_controller_install = (
     var.aws_load_balancer_controller_enabled ||
+    var.gateway_api_enabled ||
     var.public_alb_creation_enabled ||
     var.private_alb_creation_enabled ||
     var.public_nlb_creation_enabled ||
@@ -75,27 +76,39 @@ resource "helm_release" "lb_controller" {
 
   values = concat(
     [
-      yamlencode({
-        clusterName = var.cluster_name
-        region      = data.aws_region.current.region
-        vpcId       = data.aws_eks_cluster.this.vpc_config[0].vpc_id
-        # Must match the Pod Identity association created by the compute/eks
-        # stack, or the controller falls back to the node role and fails.
-        serviceAccount = {
-          create = true
-          name   = var.aws_load_balancer_controller_service_account
-        }
-        # How often a TargetGroupBinding re-reads target health while a pod
-        # waits on its load balancer readiness gate. The controller's 15-second
-        # default can hold a healthy pod unready for most of that interval,
-        # which every rolling deploy pays; it only polls while a gate is open.
-        targetgroupbindingRequeueDuration = "2s"
-      }),
+      yamlencode(merge(
+        {
+          clusterName = var.cluster_name
+          region      = data.aws_region.current.region
+          vpcId       = data.aws_eks_cluster.this.vpc_config[0].vpc_id
+          # Must match the Pod Identity association created by the compute/eks
+          # stack, or the controller falls back to the node role and fails.
+          serviceAccount = {
+            create = true
+            name   = var.aws_load_balancer_controller_service_account
+          }
+          # How often a TargetGroupBinding re-reads target health while a pod
+          # waits on its load balancer readiness gate. The controller's 15-second
+          # default can hold a healthy pod unready for most of that interval,
+          # which every rolling deploy pays; it only polls while a gate is open.
+          targetgroupbindingRequeueDuration = "2s"
+        },
+        var.gateway_api_enabled ? {
+          controllerConfig = {
+            featureGates = {
+              ALBGatewayAPI = true
+            }
+          }
+        } : {},
+      )),
     ],
     local.addon_placement_values,
     local.lb_controller_resilience_values,
     var.aws_load_balancer_controller_helm_values,
   )
 
-  depends_on = [helm_release.lb_controller_crds]
+  depends_on = [
+    helm_release.lb_controller_crds,
+    helm_release.gateway_api_crds,
+  ]
 }

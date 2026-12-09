@@ -12,12 +12,11 @@ locals {
 
   region = coalesce(var.region, data.aws_region.current.region)
 
-  # A listener ARN is what makes this workload web-facing. Worker and cron
-  # stacks pass null, and the target group, listener rule, and load balancer
-  # lookup all drop out, leaving only the optional ECR repository and Fargate
-  # profile. This mirrors compute/ecs_service, where a nullable
-  # load_balancer_attachment gates the same objects.
-  enable_load_balancer = var.listener_arn != null
+  # A listener ARN is what makes this workload web-facing in Terraform-ALB mode.
+  # Worker and cron stacks pass null, and Gateway API workloads set
+  # gateway_api_enabled = true so the AWS Load Balancer Controller v3 owns
+  # target groups and listener rules via HTTPRoute + TargetGroupConfiguration.
+  enable_load_balancer = var.listener_arn != null && !var.gateway_api_enabled
 
   # ELBv2 target group names allow only alphanumerics and hyphens, so the
   # underscores var.name permits (ECR repositories accept them) become hyphens
