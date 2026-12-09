@@ -227,7 +227,7 @@ module:
   build:
     $merge:
       - ../../partials/build/ecs-service-image-build.yml
-    soci_enabled: << module.input.capacity_provider == "fargate" || module.input.capacity_provider == "fargate_spot" >>
+    soci_enabled: << (module.input.capacity_provider == "fargate" || module.input.capacity_provider == "fargate_spot") && module.input.soci_enabled != false >>
   deploy:
     $merge:
       - ../../partials/deploy/ecs-service-deploy-common.yml
