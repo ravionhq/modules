@@ -238,6 +238,10 @@ run "internal_alb_ingress_admits_the_vpc" {
     error_message = "The ALB must serve HTTPS with the given certificate on the given host."
   }
   assert {
+    condition     = yamldecode(helm_release.temporal.values[0]).web.ingress.annotations["alb.ingress.kubernetes.io/ssl-policy"] == "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+    error_message = "The ALB HTTPS listener must use the post-quantum (ML-KEM) TLS policy."
+  }
+  assert {
     condition     = contains(yamldecode(helm_release.temporal_resources.values[0]).networkPolicy.webClientCidrs, "10.20.0.0/16")
     error_message = "The network policy must admit the ALB's addresses from the VPC."
   }

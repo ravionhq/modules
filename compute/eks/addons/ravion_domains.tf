@@ -29,9 +29,19 @@ resource "ravion_aws_acm_certificate" "cluster" {
 
   # Ravion publishes a *.<apex> ALIAS to this ALB so workload FQDNs resolve
   # under the cluster wildcard. Managed mode supports exactly one ALB because a
-  # wildcard DNS record can target only one load balancer.
-  target_dns_name = var.public_alb_creation_enabled ? module.public_alb[0].alb_dns_name : try(module.private_alb[0].alb_dns_name, null)
-  target_zone_id  = var.public_alb_creation_enabled ? module.public_alb[0].alb_zone_id : try(module.private_alb[0].alb_zone_id, null)
+  # wildcard DNS record can target only one load balancer. When
+  # gateway_api_cluster_domain_routing_enabled is on, the wildcard points at the
+  # Gateway-managed ALB instead of the Terraform-managed ALB.
+  target_dns_name = (
+    var.gateway_api_enabled && var.gateway_api_cluster_domain_routing_enabled
+    ? local.gateway_ravion_alb_dns_name
+    : (var.public_alb_creation_enabled ? module.public_alb[0].alb_dns_name : try(module.private_alb[0].alb_dns_name, null))
+  )
+  target_zone_id = (
+    var.gateway_api_enabled && var.gateway_api_cluster_domain_routing_enabled
+    ? local.gateway_ravion_alb_zone_id
+    : (var.public_alb_creation_enabled ? module.public_alb[0].alb_zone_id : try(module.private_alb[0].alb_zone_id, null))
+  )
 
   lifecycle {
     # Rotating the wildcard cert (any RequiresReplace change, e.g. a renamed
@@ -43,6 +53,10 @@ resource "ravion_aws_acm_certificate" "cluster" {
     precondition {
       condition     = !var.use_ravion_managed_domains || local.ravion_alb_count == 1
       error_message = "use_ravion_managed_domains requires exactly one ALB. Enable either the public ALB or the private ALB, not both. Supporting both requires separate managed apexes and certificates."
+    }
+    precondition {
+      condition     = !(var.use_ravion_managed_domains && var.gateway_api_enabled && var.gateway_api_cluster_domain_routing_enabled) || (local.gateway_ravion_alb_dns_name != null && local.gateway_ravion_alb_zone_id != null)
+      error_message = "gateway_api_cluster_domain_routing_enabled requires the Gateway-managed ALB to exist first. Apply with gateway_api_enabled = true and wait for AWS Load Balancer Controller to provision the Gateway ALB, then enable gateway_api_cluster_domain_routing_enabled."
     }
     # HTTPS is not optional for the selected managed ALB: its existing listener
     # serves the wildcard certificate as the default certificate.

@@ -4,8 +4,8 @@ definition:
   name: AWS WAF
   description: WAFv2 web ACL for Application Load Balancers or CloudFront distributions, with IP reputation, per-path rate limits, anonymous IP blocking and Bot Control.
 release:
-  version: 0.1.0
-  description: New module. Creates a WAFv2 web ACL that blocks AWS's IP reputation list, rate-limits each IP on chosen paths such as sign-up, blocks VPNs, Tor and hosting providers on those paths, and can run AWS Bot Control on a few paths. Attaches to Application Load Balancers, or exposes a global web ACL for CloudFront distributions.
+  version: 0.3.0
+  description: Custom rules can answer with their own response bodies, set in the custom_rules_response_bodies advanced variable.
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -137,6 +137,56 @@ module:
       [{"name":"Web ACL","href":"https://us-east-1.console.aws.amazon.com/wafv2/homev2/web-acl/" + stack.output.web_acl_name + "/" + stack.output.web_acl_id + "/overview?region=" + (stack.output.scope == "CLOUDFRONT" ? "global" : stack.output.region)}] :
       []
       >>
+    # ?. keeps the rest of the UI resolving for web ACLs applied before the
+    # cloudwatch_metric_dimensions output existed; their charts stay pending
+    # until the next deploy.
+    metrics:
+      - id: allowed_requests
+        name: Allowed requests
+        type: line
+        source:
+          type: cloudwatch
+          aws_account_id: << module.input.aws_account_id >>
+          region: << stack.output.region >>
+          namespace: AWS/WAFV2
+          name: AllowedRequests
+          statistic: Sum
+          dimensions: << stack.output.cloudwatch_metric_dimensions?.web_acl >>
+      - id: blocked_requests
+        name: Blocked requests
+        type: line
+        source:
+          type: cloudwatch
+          aws_account_id: << module.input.aws_account_id >>
+          region: << stack.output.region >>
+          namespace: AWS/WAFV2
+          name: BlockedRequests
+          statistic: Sum
+          dimensions: << stack.output.cloudwatch_metric_dimensions?.web_acl >>
+      - id: blocked_requests_by_rule
+        name: Blocked requests by rule
+        type: line
+        source:
+          type: cloudwatch
+          aws_account_id: << module.input.aws_account_id >>
+          region: << stack.output.region >>
+          namespace: AWS/WAFV2
+          name: BlockedRequests
+          statistic: Sum
+          dimensions: << stack.output.cloudwatch_metric_dimensions?.rules >>
+          group_by: Rule
+      - id: counted_requests_by_rule
+        name: Counted requests by rule
+        type: line
+        source:
+          type: cloudwatch
+          aws_account_id: << module.input.aws_account_id >>
+          region: << stack.output.region >>
+          namespace: AWS/WAFV2
+          name: CountedRequests
+          statistic: Sum
+          dimensions: << stack.output.cloudwatch_metric_dimensions?.rules >>
+          group_by: Rule
   readme: |
     WAFv2 web ACL for Application Load Balancers or CloudFront distributions.
 
@@ -162,6 +212,19 @@ module:
     ## Rolling out
 
     Start with Count only on. Every rule then counts matches instead of blocking them, and each rule's CloudWatch metrics and sampled requests show what it would have blocked. Turn Count only off once no real users match.
+
+    ## Monitoring
+
+    The dashboard charts the web ACL's AWS WAF metrics, which AWS publishes to CloudWatch at no extra cost:
+
+    | Chart | Shows |
+    | --- | --- |
+    | Allowed requests | Requests the web ACL let through |
+    | Blocked requests | Requests any rule blocked, including the rate limit's 429 responses |
+    | Blocked requests by rule | Blocked requests split by rule, with `ALL` as the total |
+    | Counted requests by rule | Matches of rules that count instead of block, such as every rule while Count only is on |
+
+    Rules appear by their CloudWatch metric name, the web ACL name followed by the rule, for example `<name>-rate-limit`. A chart stays empty until a request matches, because AWS only publishes nonzero values.
 
     ## Configuration
 
@@ -191,6 +254,7 @@ module:
     | `ip_allow_list` / `ip_block_list` | IPv4 and IPv6 CIDRs always allowed (priority 1) or blocked (2). |
     | `blocked_country_codes` | Two-letter country codes to block (3). |
     | `custom_rules_json` + `custom_rules_capacity` | Any rules, in the AWS WAF API JSON format, in a rule group evaluated at priority 5. |
+    | `custom_rules_response_bodies` | Response bodies the custom rules can send, by key (`content`, `content_type`). A custom rule refers to one with `CustomResponseBodyKey`. |
     | `managed_rule_groups` | More managed rule groups, each with its priority, optional path scope, count only and per-rule overrides. |
     | `rule_action_overrides` | Per-rule actions in the module's own groups: `ip_reputation`, `anonymous_ip`, `bot_control`. |
     | `rate_limit_aggregate_key` + `rate_limit_header_name` | Count the rate limit per `IP`, `FORWARDED_IP` or `HEADER`. |
@@ -215,6 +279,24 @@ module:
           "Statement": {"ByteMatchStatement": {"SearchString": "/admin", "FieldToMatch": {"UriPath": {}},
             "PositionalConstraint": "STARTS_WITH", "TextTransformations": [{"Priority": 0, "Type": "LOWERCASE"}]}},
           "VisibilityConfig": {"SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "block-admin"}}]
+    ```
+
+    A custom rule can answer with its own body. AWS only lets a rule group's rules use bodies defined on that group, so define them in `custom_rules_response_bodies` rather than `rate_limit_response_body`:
+
+    ```yaml
+    advanced_terraform_variables:
+      custom_rules_response_bodies:
+        user-agent-required:
+          content: '{"code":"USER_AGENT_REQUIRED","message":"Send a User-Agent header."}'
+          content_type: APPLICATION_JSON
+      custom_rules_capacity: 10
+      custom_rules_json: >-
+        [{"Name": "limit-no-user-agent", "Priority": 0,
+          "Action": {"Block": {"CustomResponse": {"ResponseCode": 429, "CustomResponseBodyKey": "user-agent-required"}}},
+          "Statement": {"RateBasedStatement": {"Limit": 10, "EvaluationWindowSec": 300, "AggregateKeyType": "IP",
+            "ScopeDownStatement": {"NotStatement": {"Statement": {"SizeConstraintStatement": {"FieldToMatch": {"SingleHeader": {"Name": "user-agent"}},
+              "ComparisonOperator": "GT", "Size": 0, "TextTransformations": [{"Priority": 0, "Type": "NONE"}]}}}}}},
+          "VisibilityConfig": {"SampledRequestsEnabled": true, "CloudWatchMetricsEnabled": true, "MetricName": "limit-no-user-agent"}}]
     ```
 
     `custom_rules_capacity` reserves web ACL capacity units for the rule group. Changing it replaces the group: the new one is created first, the web ACL switches to it, then the old one is deleted.

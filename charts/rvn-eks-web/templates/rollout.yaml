@@ -3,7 +3,19 @@
 {{- fail "spotBurst.enabled cannot be combined with rollout.enabled" -}}
 {{- end -}}
 {{- $strategy := .Values.rollout.strategy | default "rolling" -}}
-{{- $bakeSeconds := mul (int (.Values.rollout.bakeTimeMinutes | default 0)) 60 -}}
+{{- $bakeMinutes := 10 -}}
+{{- if not (kindIs "invalid" .Values.rollout.bakeTimeMinutes) -}}
+{{- $bakeMinutes = int .Values.rollout.bakeTimeMinutes -}}
+{{- end -}}
+{{- $bakeSeconds := mul $bakeMinutes 60 -}}
+{{- $canaryBake := 10 -}}
+{{- if not (kindIs "invalid" .Values.rollout.canary.bakeTimeMinutes) -}}
+{{- $canaryBake = int .Values.rollout.canary.bakeTimeMinutes -}}
+{{- end -}}
+{{- $linearStepBake := 5 -}}
+{{- if not (kindIs "invalid" .Values.rollout.linear.stepBakeTimeMinutes) -}}
+{{- $linearStepBake = int .Values.rollout.linear.stepBakeTimeMinutes -}}
+{{- end -}}
 {{- $pauseBeforeProd := eq (include "rvn-eks-web.hasAnyPauseStage" (list . "POST_TEST_TRAFFIC_SHIFT" "PRE_PRODUCTION_TRAFFIC_SHIFT" "POST_SCALE_UP")) "true" -}}
 {{- $pauseAfterProd := eq (include "rvn-eks-web.hasAnyPauseStage" (list . "POST_PRODUCTION_TRAFFIC_SHIFT")) "true" -}}
 apiVersion: argoproj.io/v1alpha1
@@ -57,11 +69,9 @@ spec:
         - pause: {}
         {{- end }}
         - setWeight: {{ .Values.rollout.canary.percent | default 5 }}
-        {{- if gt (int (.Values.rollout.canary.bakeTimeMinutes | default 0)) 0 }}
+        {{- if gt $canaryBake 0 }}
         - pause:
-            duration: {{ printf "%dm" (int .Values.rollout.canary.bakeTimeMinutes) }}
-        {{- else }}
-        - pause: {}
+            duration: {{ printf "%dm" $canaryBake }}
         {{- end }}
         - setWeight: 100
         {{- if $pauseAfterProd }}
@@ -69,7 +79,6 @@ spec:
         {{- end }}
       {{- else if eq $strategy "linear" }}
       {{- $stepPct := int (max 1 (int (.Values.rollout.linear.stepPercentage | default 20))) }}
-      {{- $stepBake := int (.Values.rollout.linear.stepBakeTimeMinutes | default 5) }}
       steps:
         {{- if $pauseBeforeProd }}
         - setWeight: 0
@@ -77,11 +86,9 @@ spec:
         {{- end }}
         {{- range $weight := untilStep $stepPct 100 $stepPct }}
         - setWeight: {{ $weight }}
-        {{- if gt $stepBake 0 }}
+        {{- if gt $linearStepBake 0 }}
         - pause:
-            duration: {{ printf "%dm" $stepBake }}
-        {{- else }}
-        - pause: {}
+            duration: {{ printf "%dm" $linearStepBake }}
         {{- end }}
         {{- end }}
         - setWeight: 100

@@ -92,6 +92,29 @@ run "alias_override" {
 }
 
 ################################################################################
+# Post-quantum signing key (ML_DSA_65 + SIGN_VERIFY)
+################################################################################
+
+run "ml_dsa_signing_key" {
+  command = plan
+
+  variables {
+    key_spec  = "ML_DSA_65"
+    key_usage = "SIGN_VERIFY"
+  }
+
+  assert {
+    condition     = aws_kms_key.this.customer_master_key_spec == "ML_DSA_65" && aws_kms_key.this.key_usage == "SIGN_VERIFY"
+    error_message = "An ML_DSA_65 SIGN_VERIFY key should be accepted"
+  }
+
+  assert {
+    condition     = aws_kms_key.this.enable_key_rotation == null
+    error_message = "ML-DSA keys must NOT have enable_key_rotation set (AWS rejects rotation on asymmetric)"
+  }
+}
+
+################################################################################
 # Asymmetric signing key (RSA_2048 + SIGN_VERIFY)
 ################################################################################
 

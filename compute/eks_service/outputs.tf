@@ -46,12 +46,12 @@ output "load_balancer_arn" {
 
 output "load_balancer_dns_name" {
   description = "DNS name of the shared load balancer serving this workload (null if the load balancer is disabled)."
-  value       = one(data.aws_lb.attached[*].dns_name)
+  value       = local.load_balancer_dns_name
 }
 
 output "load_balancer_zone_id" {
   description = "Route 53 hosted zone ID of the shared load balancer, for alias records (null if the load balancer is disabled)."
-  value       = one(data.aws_lb.attached[*].zone_id)
+  value       = local.load_balancer_zone_id
 }
 
 output "load_balancer_arn_suffix" {

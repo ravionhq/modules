@@ -14,7 +14,6 @@ group. Nothing renders when targetGroupArns is empty; the controller is
 installed by the addons module whenever a shared LB is enabled, so the CRD can
 be assumed present exactly when an ARN is supplied.
 */}}
-{{- if not .Values.gateway.enabled }}
 {{- range $index, $arn := .Values.targetGroupArns }}
 ---
 apiVersion: elbv2.k8s.aws/v1beta1
@@ -32,5 +31,4 @@ spec:
   {{- with $.Values.targetGroupBinding.vpcId }}
   vpcID: {{ . | quote }}
   {{- end }}
-{{- end }}
 {{- end }}

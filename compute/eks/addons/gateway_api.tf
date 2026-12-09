@@ -84,3 +84,47 @@ resource "helm_release" "eks_gateway" {
     helm_release.lb_controller,
   ]
 }
+
+# Discover the ALBs provisioned asynchronously by AWS Load Balancer Controller v3
+# for each shared Gateway. Using plural aws_lbs returns an empty list on the
+# initial apply before the controller finishes provisioning, avoiding a lookup
+# failure and avoiding any dependency cycle with ravion_aws_acm_certificate.cluster.
+data "aws_lbs" "public_gateway" {
+  count = var.gateway_api_enabled && var.public_alb_creation_enabled ? 1 : 0
+
+  tags = {
+    "elbv2.k8s.aws/cluster" = var.cluster_name
+    "gateway.k8s.aws/stack" = "${var.gateway_api_namespace}/public-alb"
+  }
+}
+
+data "aws_lb" "public_gateway" {
+  count = var.gateway_api_enabled && var.public_alb_creation_enabled && length(try(data.aws_lbs.public_gateway[0].arns, [])) > 0 ? 1 : 0
+
+  arn = tolist(data.aws_lbs.public_gateway[0].arns)[0]
+}
+
+data "aws_lbs" "private_gateway" {
+  count = var.gateway_api_enabled && var.private_alb_creation_enabled ? 1 : 0
+
+  tags = {
+    "elbv2.k8s.aws/cluster" = var.cluster_name
+    "gateway.k8s.aws/stack" = "${var.gateway_api_namespace}/private-alb"
+  }
+}
+
+data "aws_lb" "private_gateway" {
+  count = var.gateway_api_enabled && var.private_alb_creation_enabled && length(try(data.aws_lbs.private_gateway[0].arns, [])) > 0 ? 1 : 0
+
+  arn = tolist(data.aws_lbs.private_gateway[0].arns)[0]
+}
+
+locals {
+  public_gateway_alb_dns_name  = one(data.aws_lb.public_gateway[*].dns_name)
+  public_gateway_alb_zone_id   = one(data.aws_lb.public_gateway[*].zone_id)
+  private_gateway_alb_dns_name = one(data.aws_lb.private_gateway[*].dns_name)
+  private_gateway_alb_zone_id  = one(data.aws_lb.private_gateway[*].zone_id)
+
+  gateway_ravion_alb_dns_name = var.public_alb_creation_enabled ? local.public_gateway_alb_dns_name : local.private_gateway_alb_dns_name
+  gateway_ravion_alb_zone_id  = var.public_alb_creation_enabled ? local.public_gateway_alb_zone_id : local.private_gateway_alb_zone_id
+}

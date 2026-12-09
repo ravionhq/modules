@@ -89,6 +89,29 @@ run "existing_role_no_create" {
   }
 }
 
+run "thirty_minute_timeout_allowed" {
+  command = plan
+
+  variables {
+    timeout = 1800
+  }
+
+  assert {
+    condition     = aws_lambda_function.this.timeout == 1800
+    error_message = "Timeout should accept the 30-minute maximum."
+  }
+}
+
+run "reject_timeout_above_thirty_minutes" {
+  command = plan
+
+  variables {
+    timeout = 1801
+  }
+
+  expect_failures = [var.timeout]
+}
+
 run "function_url_enabled" {
   command = plan
 

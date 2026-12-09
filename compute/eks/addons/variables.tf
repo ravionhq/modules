@@ -581,7 +581,7 @@ variable "public_alb_certificate_arns" {
 variable "public_alb_ssl_policy" {
   type        = string
   description = "The SSL policy for the public ALB HTTPS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 }
 
 variable "public_alb_idle_timeout" {
@@ -681,7 +681,7 @@ variable "private_alb_certificate_arns" {
 variable "private_alb_ssl_policy" {
   type        = string
   description = "The SSL policy for the private ALB HTTPS listener."
-  default     = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
 }
 
 variable "private_alb_idle_timeout" {
@@ -1415,6 +1415,29 @@ variable "addon_stateful_node_pool_enabled" {
   description = "Run Prometheus, Loki, Tempo and the Thanos compactor on a dedicated Karpenter NodePool of On-Demand nodes with at least 16 GiB, tainted so nothing else lands there. Needs Karpenter with its default NodePool and addon_placement_enabled; ignored otherwise."
   default     = true
   nullable    = false
+}
+
+variable "addon_stateful_node_pool_expire_after" {
+  type        = string
+  description = "Age at which Karpenter replaces a stateful add-on node, as integer segments with s, m or h (such as 720h), or Never. Never keeps the stores in place until their AMI or NodePool template changes, the node is emptied, or AWS retires it; every replacement moves a store and replays its write-ahead log."
+  default     = "Never"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^(([0-9]+(s|m|h))+|Never)$", var.addon_stateful_node_pool_expire_after))
+    error_message = "The addon_stateful_node_pool_expire_after must be integer segments with s, m or h, such as 720h or 1h30m, or Never."
+  }
+}
+
+variable "addon_stateful_node_pool_termination_grace_period" {
+  type        = string
+  description = "Longest a stateful add-on node may take to drain once it starts deleting, as integer segments with s, m or h. The stores block eviction with karpenter.sh/do-not-disrupt; past this Karpenter deletes them anyway, and it starts drifted nodes' drains while they run. Null waits for them indefinitely, so a deleting node and its replacement both keep running and the stuck deletion holds the pool's disruption budget."
+  default     = "1h"
+
+  validation {
+    condition     = var.addon_stateful_node_pool_termination_grace_period == null || can(regex("^([0-9]+(s|m|h))+$", var.addon_stateful_node_pool_termination_grace_period))
+    error_message = "The addon_stateful_node_pool_termination_grace_period must be integer segments with s, m or h, such as 1h or 30m, or null."
+  }
 }
 
 variable "loki_persistence_size" {
@@ -2236,6 +2259,18 @@ variable "mimir_helm_values" {
   nullable    = false
 }
 
+variable "mimir_helm_timeout_seconds" {
+  type        = number
+  description = "Seconds an apply waits for the Mimir release to become ready. Ingesters restart one at a time, each replaying its WAL (about two minutes), so raise it with mimir_ingester_replicas: about 300 seconds per ingester plus headroom. Kubernetes keeps rolling after a timeout, but the apply fails."
+  default     = 1200
+  nullable    = false
+
+  validation {
+    condition     = var.mimir_helm_timeout_seconds >= 300 && var.mimir_helm_timeout_seconds <= 3600 && floor(var.mimir_helm_timeout_seconds) == var.mimir_helm_timeout_seconds
+    error_message = "mimir_helm_timeout_seconds must be a whole number of seconds between 300 and 3600."
+  }
+}
+
 variable "karpenter_interruption_queue_alarm_creation_enabled" {
   type        = bool
   description = "Create a CloudWatch message-age alarm for the Karpenter interruption queue."
@@ -2338,6 +2373,12 @@ variable "gateway_api_namespace" {
     condition     = length(trimspace(var.gateway_api_namespace)) > 0
     error_message = "The gateway_api_namespace must not be empty."
   }
+}
+
+variable "gateway_api_cluster_domain_routing_enabled" {
+  type        = bool
+  description = "Route the cluster's Ravion-managed wildcard domain (*.<apex>) to the Gateway-managed ALB instead of the Terraform-managed shared ALB. Keep false while legacy services still depend on the Terraform ALB, then enable once the Gateway ALB is provisioned."
+  default     = false
 }
 
 variable "argo_rollouts_enabled" {

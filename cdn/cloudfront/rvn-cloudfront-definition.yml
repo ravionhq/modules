@@ -3,8 +3,8 @@ definition:
   name: CloudFront CDN
   description: CloudFront CDN distribution that serves web applications and private S3 buckets from ECS services, standalone ALBs, S3 origins, and other custom origins.
 release:
-  version: 1.9.0
-  description: Set how long CloudFront spends connecting to and waiting on each origin, including connection timeout and attempts.
+  version: 1.10.0
+  description: Add a recommended cache policy that keeps a separate cache entry per Accept header, so apps can serve Markdown to agents and HTML to browsers.
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -449,11 +449,14 @@ module:
     - id: cache_policy
       label: Cache policy
       type: string
-      description: Controls edge caching for the default behavior. The recommended option respects your app's Cache-Control headers and includes query strings in the cache key.
+      description: Controls edge caching for the default behavior. The recommended option respects your app's Cache-Control headers and caches each Accept header separately, so Markdown and HTML responses never mix.
       required: true
-      default: 4cc15a8a-d715-48a4-82b8-cc0b614638fe
+      default: origin_cache_control_accept
       values:
-        - label: UseOriginCacheControlHeaders-QueryStrings (recommended)
+        - label: UseOriginCacheControlHeaders-QueryStrings + Accept (recommended)
+          description: The managed policy below plus the Accept header in the cache key. Ravion creates the policy.
+          value: origin_cache_control_accept
+        - label: UseOriginCacheControlHeaders-QueryStrings
           description: Caches only responses with Cache-Control headers from your app. Query strings are part of the cache key.
           value: 4cc15a8a-d715-48a4-82b8-cc0b614638fe
         - label: UseOriginCacheControlHeaders
@@ -798,7 +801,8 @@ module:
             "POST", "PUT"] : module.input.allowed_methods == "read_options" ? ["GET", "HEAD", "OPTIONS"] :
             ["GET", "HEAD"] >>
           cache_policy_id: >-
-            << module.input.cache_policy == "custom" ? module.input.cache_policy_custom_id : module.input.cache_policy >>
+            << module.input.cache_policy == "custom" ? module.input.cache_policy_custom_id :
+            module.input.cache_policy == "origin_cache_control_accept" ? nil : module.input.cache_policy >>
           origin_request_policy_id: >-
             << module.input.origin_request_policy == "custom" ?
             module.input.origin_request_policy_custom_id : module.input.origin_request_policy == "none" ? nil :
@@ -837,6 +841,7 @@ module:
         logging_prefix: ""
         name: << module.input.name >>
         redirect_rules: << module.input.redirect_rules || [] >>
+        accept_header_cache_key_enabled: << module.input.cache_policy == "origin_cache_control_accept" >>
         ordered_cache_behaviors: >-
           << module.input.cache_behaviors != nil ? map(module.input.cache_behaviors, {"path_pattern":
           #.path_pattern, "target_origin_id": #.target_origin_id, "viewer_protocol_policy":
@@ -1015,11 +1020,15 @@ module:
 
     | Setting | Default | Why |
     | --- | --- | --- |
-    | Cache policy | UseOriginCacheControlHeaders-QueryStrings | Caches only responses where the app sends Cache-Control headers and includes query strings in the cache key |
+    | Cache policy | UseOriginCacheControlHeaders-QueryStrings + Accept | Caches only responses where the app sends Cache-Control headers, with query strings and the Accept header in the cache key |
     | Origin request policy | AllViewerAndCloudFrontHeaders-2022-06 | Forwards Host, cookies, query strings, and CloudFront headers including viewer country |
     | Require signed URLs | false | Allows public viewer access unless enabled with trusted key groups |
     | Allowed methods | All methods | All HTTP methods reach the origin; only GET and HEAD responses can be cached. |
     | Viewer protocol policy | Redirect to HTTPS | Viewers are upgraded to HTTPS automatically |
+
+    The recommended cache policy is the AWS managed UseOriginCacheControlHeaders-QueryStrings policy, setting for setting, plus the Accept header in the cache key. Ravion creates it in your account. Apps that negotiate their response on Accept, such as returning Markdown to AI agents that send `Accept: text/markdown` and HTML to browsers, then get one cache entry per representation. CloudFront ignores the `Vary: Accept` response header, so with the managed policy alone the first cached representation is served to everyone. The Host header stays in the cache key, as in the managed policy, so load balancer host rules keep matching even when the origin request policy does not forward Host. For S3 origins, Host is left out because forwarding it breaks OAC-signed requests.
+
+    New instances use this policy starting with version 1.10.0. Instances that saved a cache policy keep it; select this policy to switch.
 
     With the recommended cache policy, nothing is cached until the app opts in by returning Cache-Control headers such as public, max-age=300. Responses without caching headers always go to the origin. The cache key includes query strings, and the origin request policy controls what else reaches the origin. Both AllViewer and AllViewerAndCloudFrontHeaders-2022-06 preserve the viewer Host header for load balancer listener rules. Choose CachingDisabled to turn off edge caching entirely, or CachingOptimized to cache aggressively regardless of origin headers. Pick Custom policy ID to use a cache policy you created in your own account.
 
@@ -1101,7 +1110,7 @@ module:
     | Redirect rules | No | [] | Ordered URL-pattern redirects returned before contacting an origin |
     | Viewer protocol policy | Yes | Redirect to HTTPS | How viewers connect to CloudFront |
     | Allowed methods | Yes | All methods | All HTTP methods reach the origin; only GET and HEAD responses can be cached. |
-    | Cache policy | Yes | UseOriginCacheControlHeaders-QueryStrings | AWS managed policies by name, or a custom policy ID |
+    | Cache policy | Yes | UseOriginCacheControlHeaders-QueryStrings + Accept | Managed policy plus Accept (created by Ravion), AWS managed policies by name, or a custom policy ID |
     | Origin request policy | Yes | AllViewerAndCloudFrontHeaders-2022-06 | AWS managed policies by name, or a custom policy ID |
     | Require signed URLs | No | false | Requires signed URLs or signed cookies on the default behavior |
     | Trusted key group IDs | When signed URLs are enabled | [] | Existing CloudFront key groups trusted for signatures |

@@ -371,3 +371,78 @@ run "worker_without_listener_creates_nothing_new" {
     error_message = "A workload without a listener must create no routing or domain resources"
   }
 }
+
+run "gateway_api_keeps_legacy_alb_until_gateway_dns_ready" {
+  command = plan
+
+  variables {
+    gateway_api_enabled   = true
+    gateway_alb_dns_name  = null
+    gateway_alb_zone_id   = null
+    domains               = ["www.example.com"]
+    ravion_aws_account_id = "aws_testaccount"
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.this) == 1 && length(aws_lb_listener_rule.ravion) == 1
+    error_message = "Legacy ALB target group and rules must stay intact until Gateway ALB DNS is available"
+  }
+
+  assert {
+    condition     = ravion_domain.custom["www.example.com"].target_dns_name == "mock-alb-1234567890.us-east-1.elb.amazonaws.com"
+    error_message = "Custom domain must keep pointing at the cluster ALB before Gateway ALB DNS is ready"
+  }
+}
+
+run "gateway_api_routes_custom_domain_to_gateway_and_keeps_wildcard_on_legacy" {
+  command = plan
+
+  variables {
+    gateway_api_enabled              = true
+    gateway_alb_dns_name             = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
+    gateway_alb_zone_id              = "Z35SXDOTRQ7X7G"
+    gateway_api_wildcard_dns_enabled = false
+    gateway_subnet_ids               = ["subnet-gw1", "subnet-gw2"]
+    domains                          = ["www.example.com"]
+    ravion_aws_account_id            = "aws_testaccount"
+  }
+
+  assert {
+    condition     = ravion_domain.custom["www.example.com"].target_dns_name == "gw-alb-1234567890.us-east-1.elb.amazonaws.com" && ravion_domain.custom["www.example.com"].target_zone_id == "Z35SXDOTRQ7X7G"
+    error_message = "Custom domain must target the Gateway ALB once its DNS name and zone ID are ready"
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.this) == 1 && length(local.ravion_legacy_host_headers) == 1 && local.ravion_legacy_host_headers[0] == "test-service.cluster.ravion.app"
+    error_message = "Wildcard-covered hostname must retain its legacy ALB rule until cluster wildcard DNS switches to Gateway API"
+  }
+}
+
+run "gateway_api_full_cutover_drops_legacy_alb_and_keeps_gateway_subnet_cidrs" {
+  command = plan
+
+  variables {
+    gateway_api_enabled              = true
+    gateway_alb_dns_name             = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
+    gateway_alb_zone_id              = "Z35SXDOTRQ7X7G"
+    gateway_api_wildcard_dns_enabled = true
+    gateway_subnet_ids               = ["subnet-gw1", "subnet-gw2"]
+    domains                          = ["www.example.com"]
+    ravion_aws_account_id            = "aws_testaccount"
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.this) == 0 && length(aws_lb_listener_rule.ravion) == 0
+    error_message = "Legacy ALB target group and listener rules must be removed once Gateway ALB and cluster wildcard DNS are ready"
+  }
+
+  assert {
+    condition     = output.load_balancer_dns_name == "gw-alb-1234567890.us-east-1.elb.amazonaws.com" && output.load_balancer_zone_id == "Z35SXDOTRQ7X7G"
+    error_message = "Load balancer outputs must report the Gateway ALB address"
+  }
+
+  assert {
+    condition     = length(output.load_balancer_subnet_cidr_blocks) == 2
+    error_message = "Gateway ALB subnet CIDRs must remain published for the workload NetworkPolicy"
+  }
+}

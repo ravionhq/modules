@@ -1073,6 +1073,29 @@ test_karpenter_resources() {
     "ravion.com/addon-stateful NoSchedule" "$(q "${stateful}" "${stateful_pool} | .spec.template.spec.taints[0] | .key + \" \" + .effect")"
   assert_eq "${chart}: the stateful pool only consolidates empty nodes" \
     "WhenEmpty" "$(q "${stateful}" "${stateful_pool} | .spec.disruption.consolidationPolicy")"
+
+  # The stores carry do-not-disrupt, so a store node that starts deleting
+  # without a bounded drain never finishes and holds the disruption budget. The
+  # pool keeps its own expiry rather than the default pool's.
+  local stateful_custom stateful_unbounded
+  stateful_custom="$(render "${chart}" stateful-custom --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set statefulPool.expireAfter=336h --set statefulPool.terminationGracePeriod=30m)"
+  stateful_unbounded="$(render "${chart}" stateful-unbounded --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set-json statefulPool.terminationGracePeriod=null)"
+  assert_eq "${chart}: store nodes never expire and drain within an hour by default" \
+    "Never 1h" "$(q "${stateful}" "${stateful_pool} | .spec.template.spec | [.expireAfter, .terminationGracePeriod] | join(\" \")")"
+  assert_eq "${chart}: the default pool keeps its own expiry and no drain bound" \
+    "720h false" "$(q "${stateful}" "${default_pool} | .spec.template.spec.expireAfter") $(q "${stateful}" "${default_pool} | .spec.template.spec | has(\"terminationGracePeriod\")")"
+  assert_eq "${chart}: store node expiry and drain bound are configurable" \
+    "336h 30m" "$(q "${stateful_custom}" "${stateful_pool} | .spec.template.spec | [.expireAfter, .terminationGracePeriod] | join(\" \")")"
+  assert_eq "${chart}: a null drain bound omits terminationGracePeriod" \
+    "false" "$(q "${stateful_unbounded}" "${stateful_pool} | .spec.template.spec | has(\"terminationGracePeriod\")")"
+  if helm template test-release "$(chart_path "${chart}")" --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set statefulPool.terminationGracePeriod=Never >/dev/null 2>&1; then
+    fail "${chart}: a drain bound that is not a duration is rejected" "helm template failure" "helm template succeeded"
+  else
+    pass "${chart}: a drain bound that is not a duration is rejected"
+  fi
 }
 
 ################################################################################
@@ -1121,18 +1144,31 @@ test_thanos() {
 
 test_statefulset_volume_migration() {
   local chart="statefulset-volume-migration"
-  local default job
+  local default job ctr role
   default="$(render "${chart}" default --values "$(chart_path "${chart}")/ci/default-values.yaml")"
   job='.[] | select(.kind == "Job")'
+  ctr="${job} | .spec.template.spec.containers[0]"
+  role='.[] | select(.kind == "Role")'
 
-  assert_eq "${chart}: the Job orphans the StatefulSet so its pod keeps serving" \
-    "delete statefulset ravion-loki --namespace=ravion-operator --cascade=orphan --ignore-not-found --wait" \
-    "$(q "${default}" "${job} | .spec.template.spec.containers[0].args | join(\" \")")"
+  assert_eq "${chart}: the Job runs the migration script with a busybox shell" \
+    "registry.k8s.io/kubectl:v1.36.4 /tools/sh /scripts/migrate.sh public.ecr.aws/docker/library/busybox:1.37.0-musl" \
+    "$(q "${default}" "${ctr} | .image") $(q "${default}" "${ctr} | .command | join(\" \")") $(q "${default}" "${job} | .spec.template.spec.initContainers[0].image")"
+  assert_eq "${chart}: the Job runs the chart's own script" \
+    "$(cat "$(chart_path "${chart}")/files/migrate.sh")" \
+    "$(q "${default}" '.[] | select(.kind == "ConfigMap") | .data["migrate.sh"]')"
+  assert_eq "${chart}: the Job targets the StatefulSet, its layout and the store's flush endpoint" \
+    "ravion-loki ravion-operator true http://ravion-loki.ravion-operator.svc.cluster.local:3100/flush" \
+    "$(q "${default}" "${ctr} | .env | map(select(.name == \"STATEFULSET\" or .name == \"NAMESPACE\" or .name == \"PERSISTENT\" or .name == \"FLUSH_URL\")) | map(.value) | join(\" \")")"
   assert_eq "${chart}: the Job runs after every install and upgrade of the release" \
     "post-install,post-upgrade" "$(q "${default}" "${job} | .metadata.annotations.\"helm.sh/hook\"")"
-  assert_eq "${chart}: the Job may read and delete that one StatefulSet only" \
+  assert_eq "${chart}: the Job may read and delete that one StatefulSet" \
     "statefulsets ravion-loki delete,get" \
-    "$(q "${default}" '.[] | select(.kind == "Role") | .rules[0] | .resources[0] + " " + .resourceNames[0] + " " + (.verbs | sort | join(","))')"
+    "$(q "${default}" "${role} | .rules[0] | .resources[0] + \" \" + .resourceNames[0] + \" \" + (.verbs | sort | join(\",\"))")"
+  assert_eq "${chart}: and only that StatefulSet's pods, by ordinal" \
+    "pods ravion-loki-0,ravion-loki-1,ravion-loki-2 delete,get" \
+    "$(q "${default}" "${role} | .rules[1] | .resources[0] + \" \" + (.resourceNames | join(\",\")) + \" \" + (.verbs | sort | join(\",\"))")"
+  assert_eq "${chart}: the Job can neither list nor watch" \
+    "0" "$(q "${default}" "[${role} | .rules[].verbs[] | select(. == \"list\" or . == \"watch\")] | length")"
   if helm template test-release "$(chart_path "${chart}")" >/dev/null 2>&1; then
     fail "${chart}: a missing target is rejected" "helm template failure" "helm template succeeded"
   else
