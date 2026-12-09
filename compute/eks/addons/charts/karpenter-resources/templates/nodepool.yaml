@@ -80,6 +80,13 @@ spec:
 # Nodes for the add-on stores alone. On-Demand, with room for a store's working
 # set, and tainted so applications never compete with them for memory. Only
 # emptied nodes are consolidated: moving a store means replaying its WAL.
+#
+# The stores carry karpenter.sh/do-not-disrupt, so without a
+# terminationGracePeriod a node that expires starts deleting and never finishes
+# draining: Karpenter launches a replacement beside it, and the deletion holds
+# the disruption budget, which keeps empty nodes from being consolidated. The
+# grace period bounds every drain; expiry is the pool's own, not the default
+# pool's, so stores are not moved on a schedule they gain nothing from.
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:
@@ -114,7 +121,10 @@ spec:
         group: karpenter.k8s.aws
         kind: EC2NodeClass
         name: {{ .Values.ec2NodeClass.name }}
-      expireAfter: {{ .Values.nodePool.expireAfter }}
+      expireAfter: {{ .Values.statefulPool.expireAfter }}
+      {{- with .Values.statefulPool.terminationGracePeriod }}
+      terminationGracePeriod: {{ . }}
+      {{- end }}
   limits:
     cpu: {{ .Values.statefulPool.cpuLimit }}
   disruption:

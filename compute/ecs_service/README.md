@@ -984,7 +984,7 @@ load_balancer_attachment = {
     target_protocol = "TCP"
     # For TLS:
     # certificate_arn = "arn:aws:acm:..."
-    # ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+    # ssl_policy      = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
   }]
 }
 ```

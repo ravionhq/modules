@@ -162,6 +162,11 @@ run "https_listener_enabled" {
     condition     = aws_lb_listener.https[0].protocol == "HTTPS"
     error_message = "HTTPS listener should use HTTPS protocol"
   }
+
+  assert {
+    condition     = aws_lb_listener.https[0].ssl_policy == "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+    error_message = "HTTPS listener should default to the post-quantum (ML-KEM) TLS policy"
+  }
 }
 
 # Test 4: HTTP to HTTPS redirect

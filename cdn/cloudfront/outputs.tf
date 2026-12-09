@@ -18,8 +18,8 @@ output "distribution_ids" {
 }
 
 output "cache_policy_id" {
-  description = "The configured ID of the cache policy attached to the default behavior."
-  value       = var.default_cache_behavior.cache_policy_id
+  description = "The ID of the cache policy attached to the default behavior, including the module-managed Accept policy when accept_header_cache_key_enabled is on."
+  value       = local.default_cache_policy_id
 }
 
 output "distribution_arns" {

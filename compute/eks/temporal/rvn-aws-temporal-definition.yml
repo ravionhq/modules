@@ -4,8 +4,8 @@ definition:
   name: Temporal
   description: Self-hosted Temporal on an EKS cluster, with its persistence and visibility stores on Aurora PostgreSQL.
 release:
-  version: 0.1.0
-  description: Run a self-hosted Temporal cluster on EKS backed by Aurora PostgreSQL, with namespaces and search attributes, zone spread, network policies, TLS from your choice of CA, JWT authorization, access over an internal NLB or Tailscale, Web UI sign-in with Google, Okta, Microsoft Entra ID or any OIDC provider, and metrics.
+  version: 0.2.0
+  description: 'The Web UI ALB Ingress HTTPS listener now uses the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. TLS 1.2 clients now need an ECDHE cipher with AES-GCM.'
 module:
   inputs:
     - id: section_cluster

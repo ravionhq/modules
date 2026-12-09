@@ -47,3 +47,18 @@ statefulPool:
   minInstanceMemoryMiB: 16384
   cpuLimit: 64
   consolidateAfter: 1h
+  # The stores carry karpenter.sh/do-not-disrupt, which blocks eviction. A node
+  # that starts deleting while they run waits for them indefinitely unless
+  # terminationGracePeriod bounds the wait, and every such deletion holds the
+  # pool's disruption budget, so empty nodes stop being consolidated too.
+  #
+  # Never: nodes are not replaced for age. They still move when their AMI or
+  # NodePool template changes (drift), when emptied, or when AWS retires them.
+  expireAfter: Never
+  # Longest a node may take to drain once it starts deleting, for any reason.
+  # Past it Karpenter deletes the remaining pods, do-not-disrupt included, and
+  # it begins drifted nodes' drains even while those pods run. A pod whose own
+  # terminationGracePeriodSeconds would overrun it is deleted early enough to get
+  # its full grace. Null or empty waits for the pods however long they take, as
+  # before chart 0.4.0, and drift then never replaces a node a store runs on.
+  terminationGracePeriod: 1h

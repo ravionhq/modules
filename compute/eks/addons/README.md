@@ -84,6 +84,13 @@ Mimir needs Kubernetes 1.32 or later. Mimir itself is AGPL-3.0 (the chart is Apa
 
 With `addon_stateful_node_pool_enabled` (the default, when Karpenter and its default NodePool are on), Prometheus, Loki, Tempo and the Thanos compactor require a dedicated `addon-stateful` Karpenter NodePool: On-Demand, `m` and `r` instances of at least 16 GiB, tainted `ravion.com/addon-stateful=true:NoSchedule` so applications never compete with them for memory, and consolidated only once empty. Volumes are zonal, and Karpenter launches each store's node in its volume's zone. The pool costs at least one node, typically two with Prometheus' replicas on separate nodes.
 
+The stores carry `karpenter.sh/do-not-disrupt`, which blocks their eviction. Without a bound, a store node that starts deleting (because it expired, drifted or was deleted by hand) waits for them forever: Karpenter launches a replacement beside it, both keep running, and the stuck deletion counts against the pool's disruption budget (10% of its nodes), so empty nodes stop being consolidated as well. The pool therefore has its own settings rather than the default pool's:
+
+- **`addon_stateful_node_pool_termination_grace_period`** (`1h`): the longest a store node may take to drain. Karpenter honours `do-not-disrupt` until then and deletes what remains at the end, deleting early any pod whose own `terminationGracePeriodSeconds` would otherwise run past it, so each store still gets its full shutdown. It also lets drift replace a store node while a store runs on it, one node at a time within the budget. Null waits for the stores indefinitely, the behaviour before 1.7.0, and drift then never replaces a node a store runs on.
+- **`addon_stateful_node_pool_expire_after`** (`Never`): how old a store node may get before Karpenter replaces it. Each replacement moves a store and replays its write-ahead log, so by default nodes are replaced only for a reason: a new AMI or NodePool template (drift), being emptied, or an EC2 retirement. Set a duration, such as `720h`, to also rotate them by age.
+
+A NodeClaim keeps the expiry and grace period it launched with, so these apply to store nodes launched after an upgrade. Changing either one changes the NodePool's template hash, which marks every existing store node drifted: empty ones are removed and nodes without a blocking store are replaced, both within the disruption budget, while nodes running a store stay until they are replaced for another reason. They still expire at the age they launched with (720h before 1.7.0) and then wait on their stores as before. To move one sooner, delete the store pods on it; the replacement launches with the new settings.
+
 When installed together, Helm releases that create Services wait for the AWS
 Load Balancer Controller to become ready. This prevents its admission webhook
 from rejecting add-on installation while its pods are still starting.
@@ -100,6 +107,8 @@ Set `keda_enabled = true` to install KEDA through this add-ons module. KEDA scal
 | `keda_helm_values` | `list(string)` | `[]` | Advanced values overrides, without credentials |
 
 Outputs are `keda_enabled`, `keda_namespace` and `keda_chart_version`; the last two are null when disabled. Install the add-ons before deploying a workload's `ScaledObject`. Configure scaler authentication separately with narrowly scoped access and Secret references; installation grants no AWS data-source permissions. Do not copy credentials into Helm values or trigger metadata.
+
+While a metrics destination other than CloudWatch is on, KEDA's operator also serves its Prometheus metrics on port 8080 and the metrics collector scrapes them into every destination: `keda_scaler_metrics_value` (what each trigger currently reports), `keda_scaler_active`, `keda_scaler_detail_errors_total`, `keda_scaled_object_errors_total`, `keda_scaled_object_paused` and a few more from the curated list in `locals.tf`. They are labelled by namespace, ScaledObject, scaler and trigger index, so a scaling decision can be traced to the trigger that drove it. Only the leader replica runs the scale loops, so the collector discovers every operator pod through a headless `keda-operator-prometheus` Service, which the chart installs through its `extraObjects` value; a `keda_helm_values` document that sets `extraObjects` replaces it, and the scrape then finds no targets.
 
 The chart templates its CRDs, so Helm manages them during upgrades. Remove dependent ScaledObjects and TriggerAuthentications before uninstalling KEDA, and check CRD retention and migration requirements for each version. Do not turn the add-on off while applications depend on it. Only one provider can serve the cluster's `external.metrics.k8s.io` API; check for an existing external-metrics adapter before installing. Control-plane access to KEDA's metrics API and admission webhook must be allowed.
 
@@ -345,13 +354,14 @@ The one behavioural change on upgrade is that the CloudWatch add-on is re-applie
 
 ### Workload metrics (Amazon Managed Prometheus)
 
-`amp` in `metrics_providers` turns on a Prometheus pipeline that lives entirely in the customer's account: an [Amazon Managed Prometheus](https://docs.aws.amazon.com/prometheus/latest/userguide/what-is-Amazon-Managed-Service-Prometheus.html) workspace, `kube-state-metrics`, and a single-replica OpenTelemetry collector running the [AWS Distro for OpenTelemetry](https://aws-otel.github.io/) image. The collector scrapes three targets, drops everything outside a curated allow-list, and remote-writes the rest to the workspace signed with SigV4.
+`amp` in `metrics_providers` turns on a Prometheus pipeline that lives entirely in the customer's account: an [Amazon Managed Prometheus](https://docs.aws.amazon.com/prometheus/latest/userguide/what-is-Amazon-Managed-Service-Prometheus.html) workspace, `kube-state-metrics`, and a single-replica OpenTelemetry collector running the [AWS Distro for OpenTelemetry](https://aws-otel.github.io/) image. The collector scrapes three targets (four with KEDA installed), drops everything outside a curated allow-list, and remote-writes the rest to the workspace signed with SigV4.
 
 | Target | Reached via | What it contributes |
 |---|---|---|
 | cAdvisor (`/metrics/cadvisor`) | kubelet, through the **API server proxy** (`/api/v1/nodes/<node>/proxy/...`) | Per-container CPU, throttling, memory, network, OOM kills |
 | `kube-state-metrics` | in-cluster Service | Desired vs. actual replicas, pod phase, restart and termination reasons, HPA state, node conditions, capacity and cordoning, volume claims and volumes with their phase and size |
 | kubelet `/metrics/resource` | kubelet, through the API server proxy | Node CPU and memory headline numbers |
+| KEDA operator (`:8080/metrics`), only with `keda_enabled` | every operator replica, discovered by DNS through a headless Service | Each scaler trigger's current value (`keda_scaler_metrics_value`), active state and errors, ScaledObject errors and pauses, and scale-loop latency |
 
 Scraping through the API server proxy rather than each node's port 10250 is what makes this work on private-endpoint clusters and behind restrictive node security groups: the collector needs a network path to the Kubernetes API and nothing else. The cost is `nodes/proxy` in its ClusterRole, which is the only permission beyond reading the node list.
 
@@ -415,7 +425,7 @@ Loki runs in **single-binary mode**: every target in one StatefulSet replica, wi
 
 `loki_persistence_enabled` defaults to **on whenever the module's gp3 StorageClass exists** (`ebs_csi_driver_enabled`), and off otherwise, since a PVC with no StorageClass never binds. Loki's chunks are in S3 either way; what the local volume holds is the write-ahead log, the compactor's working directory, and the index cache, so with a volume a restart loses no logs. With persistence off the module mounts an `emptyDir` at `/var/loki` sized by `loki_persistence_size` — necessary, not cosmetic, because the chart only mounts that path when persistence is on and the container runs with a read-only root filesystem.
 
-A StatefulSet's volume layout cannot change in place, so switching an existing Loki between the two runs a small `loki-volume-migration` release first: its Job deletes the Loki StatefulSet with `--cascade=orphan`, leaving the pod serving, and the Loki release recreates it with the new layout in the same apply and replaces the pod. Logs not yet flushed from the old emptyDir are lost once, as on any restart.
+A StatefulSet's volume layout cannot change in place, so switching an existing Loki between the two runs a small `loki-volume-migration` release first: its Job asks Loki to flush to S3, then deletes the Loki StatefulSet together with its pod, and the Loki release recreates both with the new layout in the same apply. Loki is down for about a minute, from the delete until the new pod is ready; Alloy retries in the meantime. The pod is never orphaned: a recreated StatefulSet that adopts a pod without its volume cannot add the volume in place and never replaces the pod, which is what version 0.1.0 of the migration chart did. On a cluster it left that way, the Job replaces the pod on the next apply. When the layout already matches, the Job changes nothing.
 
 #### CloudWatch is a provider, not a mode
 
@@ -770,6 +780,8 @@ failed during initialization have no provider resources to migrate.
 | addon_placement_enabled | Require On-Demand capacity for add-on controllers and stores, prefer the system node group, and tolerate `CriticalAddonsOnly`. | `bool` | `true` | no |
 | addon_resilience_enabled | Priority classes, two-replica controllers behind disruption budgets, do-not-disrupt stores, sized requests and Karpenter node repair (see Add-on resilience). | `bool` | `true` | no |
 | addon_stateful_node_pool_enabled | Run Prometheus, Loki, Tempo and the Thanos compactor on a dedicated, tainted On-Demand NodePool of ≥16 GiB nodes (see Nodes for the stores). Needs Karpenter with its default NodePool and add-on placement. | `bool` | `true` | no |
+| addon_stateful_node_pool_expire_after | Age at which Karpenter replaces a stateful add-on node (`720h`, `1h30m`), or `Never` (see Nodes for the stores). | `string` | `"Never"` | no |
+| addon_stateful_node_pool_termination_grace_period | Longest a stateful add-on node may take to drain before Karpenter deletes the stores that block it. Null waits indefinitely (see Nodes for the stores). | `string` | `"1h"` | no |
 | kubectl_image | kubectl image (`repository:tag`) for the `kube-dns` patch Jobs and the volume resizer. | `string` | `registry.k8s.io/kubectl:v1.36.4` | no |
 | karpenter_enabled | Install Karpenter end to end. | `bool` | `true` | no |
 | ravion_runner_role_arn | IAM role assumed by `aws eks get-token` for Kubernetes API authentication. | `string` | `null` | no |
@@ -832,6 +844,7 @@ failed during initialization have no provider resources to migrate.
 | mimir_chart_version / mimir_helm_values | grafana/mimir-distributed chart version and value overrides: caches, other per-component resources. | `string` / `list(string)` | `"6.2.0"` / `[]` | no |
 | mimir_ingester_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each ingester; also sets `GOMEMLIMIT` (90%) and the early compaction threshold. Applied with `addon_resilience_enabled`. | `object` | 1 / 6Gi, limit 6Gi | no |
 | mimir_ingester_replicas | Number of ingesters, at least 3. | `number` | `3` | no |
+| mimir_helm_timeout_seconds | Seconds an apply waits for the Mimir release. Ingesters restart one at a time, each replaying its WAL; allow about 300 seconds per ingester when raising `mimir_ingester_replicas`. 300-3600. | `number` | `1200` | no |
 | mimir_ingester_max_series | In-memory series one ingester holds before refusing new ones. `0` is no limit. | `number` | `0` | no |
 | mimir_store_gateway_resources | `{ requests = { cpu, memory }, limits = { memory } }` for each store-gateway; also sets `GOMEMLIMIT` (90% of the limit). Applied with `addon_resilience_enabled`. | `object` | 500m / 2Gi, limit 3Gi | no |
 | prometheus_replicas | Prometheus replicas when Thanos is on, each receiving every sample (see Highly available Prometheus); 1 without Thanos. 1–3. | `number` | `2` | no |
@@ -916,7 +929,7 @@ failed during initialization have no provider resources to migrate.
 | ravion_cluster_name | Leaf for the cluster wildcard domain (`<leaf>-<hash>.<apex>`). Defaults to the module instance given id, then `name`. | `string` | `null` | no |
 | ravion_aws_account_id / ravion_aws_region | Ravion AWS account record id and region the wildcard certificate is issued in. The region defaults to the module region. | `string` | `null` | no |
 | module_instance_id / module_instance_given_id | Ravion module instance id and given id (injected by the runner as `TF_VAR_*`). Required for managed domains. | `string` | `null` | no |
-| public_alb_ssl_policy / private_alb_ssl_policy | HTTPS listener SSL policy. | `string` | `"ELBSecurityPolicy-TLS13-1-2-2021-06"` | no |
+| public_alb_ssl_policy / private_alb_ssl_policy | HTTPS listener SSL policy. | `string` | `"ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"` | no |
 | public_alb_idle_timeout / private_alb_idle_timeout | ALB idle timeout in seconds. | `number` | `60` | no |
 | public_alb_ingress_cidr_blocks | IPv4 CIDRs allowed to reach the public ALB. | `list(string)` | `["0.0.0.0/0"]` | no |
 | private_alb_ingress_cidr_blocks | IPv4 CIDRs allowed to reach the private ALB. | `list(string)` | RFC1918 ranges | no |

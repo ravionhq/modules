@@ -3,8 +3,8 @@ definition:
   name: EC2 Service
   description: Runs supervised workloads on a stable EC2 Auto Scaling Group, with optional shared ALB routing and switchable container or manual in-place deploys.
 release:
-  version: 2.7.0
-  description: Snapshot data volumes daily, remount them after Update AMI rebuilds an instance's root disk, and refuse to start the app when its data volume or EFS is not mounted.
+  version: 2.7.1
+  description: Manual mode loads environment variables and secrets literally, like Container mode, so values containing characters such as & are no longer split by the shell.
 module:
   inputs:
     - id: network
@@ -1144,7 +1144,7 @@ module:
 
     ## Application configuration
 
-    Runtime environment variables must be single-line values. They are rendered into the app environment file at instance boot and on every deploy. Container mode passes the file to Docker; Manual mode loads it before Deploy commands and the Start command. A configuration change requires a stack update and then a deploy to restart the app with the new values.
+    Runtime environment variables must be single-line values. They are rendered into the app environment file at instance boot and on every deploy. Container mode passes the file to Docker; Manual mode loads it before Deploy commands and the Start command. Both modes use values literally, without shell quoting or expansion. A configuration change requires a stack update and then a deploy to restart the app with the new values.
 
     Runtime secrets use same-account Secrets Manager or SSM Parameter Store references. Each instance fetches values while rebuilding its environment file, so the values do not enter Terraform state or the SSM document. A rotated value takes effect on the next deploy without a stack change. Multi-line secret values are unsupported.
 

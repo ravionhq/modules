@@ -148,7 +148,16 @@ describe("compiler", () => {
       '<< module.input.allowed_methods == "all" ? ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"] : module.input.allowed_methods == "read_options" ? ["GET", "HEAD", "OPTIONS"] : ["GET", "HEAD"] >>',
     );
     assert.equal(behavior.cached_methods, undefined);
-    assert.equal(findInput(inputs, "cache_policy").default, "4cc15a8a-d715-48a4-82b8-cc0b614638fe");
+    assert.equal(findInput(inputs, "cache_policy").default, "origin_cache_control_accept");
+    assert.ok(getValueOptions(findInput(inputs, "cache_policy")).includes("4cc15a8a-d715-48a4-82b8-cc0b614638fe"));
+    assert.equal(
+      behavior.cache_policy_id,
+      '<< module.input.cache_policy == "custom" ? module.input.cache_policy_custom_id : module.input.cache_policy == "origin_cache_control_accept" ? nil : module.input.cache_policy >>',
+    );
+    assert.equal(
+      getTerraformVariable(compiled.module, "accept_header_cache_key_enabled"),
+      '<< module.input.cache_policy == "origin_cache_control_accept" >>',
+    );
 
     const readme = compiled.module.readme;
     assert.ok(typeof readme === "string");
@@ -517,9 +526,9 @@ describe("compiler", () => {
   });
 
   it("compiles EKS web and worker Spot burst inputs with nil-safe KEDA wiring", async () => {
-    for (const [name, inputDefault] of [
-      ["rvn-eks-web", 2],
-      ["rvn-eks-worker", 1],
+    for (const [name, inputDefault, scaleDownWindow] of [
+      ["rvn-eks-web", 2, 300],
+      ["rvn-eks-worker", 1, 600],
     ] as const) {
       const compiled = await compileDefinitionFile(
         join(repoRoot, "compute", "eks_service", `${name}-definition.yml`),
@@ -552,6 +561,24 @@ describe("compiler", () => {
       assert.equal(findInput(inputs, "spot_burst_max_replicas").min, 1);
       assert.equal(findInput(inputs, "spot_burst_polling_interval").min, 1);
       assert.equal(findInput(inputs, "spot_burst_cooldown_period").min, 0);
+      // The pool shrinks a few pods at a time after the window instead of
+      // dropping from its maximum to its minimum in one step.
+      for (const [inputId, defaultValue, min, max] of [
+        ["spot_burst_scale_down_window", scaleDownWindow, 0, 3600],
+        ["spot_burst_scale_down_pods", 2, 1, 1000],
+        ["spot_burst_scale_down_percent", 25, 1, 100],
+      ] as const) {
+        const input = findInput(inputs, inputId);
+        assert.equal(input.type, "number");
+        assert.equal(input.default, defaultValue);
+        assert.equal(input.min, min);
+        assert.equal(input.max, max);
+        assert.equal(input.collapsible, true);
+        assert.deepEqual(input.show_when, {
+          compute_target: "on_demand",
+          spot_burst_enabled: true,
+        });
+      }
       const triggers = findInput(inputs, "spot_burst_triggers");
       assert.equal(triggers.type, "array");
       assert.equal(triggers.required, true);
@@ -619,6 +646,12 @@ describe("compiler", () => {
         spotBurst.triggers,
         '<< module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" && module.input.spot_burst_triggers != nil ? module.input.spot_burst_triggers : [] >>',
       );
+      const scaleDown = assertRecord(spotBurst.scaleDown, `${name}.spotBurst.scaleDown`);
+      assert.deepEqual(scaleDown, {
+        stabilizationWindowSeconds: `<< module.input.spot_burst_scale_down_window != nil ? module.input.spot_burst_scale_down_window : ${scaleDownWindow} >>`,
+        podsPerPeriod: "<< module.input.spot_burst_scale_down_pods != nil ? module.input.spot_burst_scale_down_pods : 2 >>",
+        percentPerPeriod: "<< module.input.spot_burst_scale_down_percent != nil ? module.input.spot_burst_scale_down_percent : 25 >>",
+      });
       assert.equal(
         autoscaling.enabled,
         name === "rvn-eks-web"

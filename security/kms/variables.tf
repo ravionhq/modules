@@ -40,7 +40,7 @@ variable "alias" {
 
 variable "key_spec" {
   type        = string
-  description = "Cryptographic configuration of the key. Pairs with key_usage (e.g. RSA_2048+SIGN_VERIFY for OIDC JWT signing, SYMMETRIC_DEFAULT+ENCRYPT_DECRYPT for envelope encryption, HMAC_256+GENERATE_VERIFY_MAC for MAC, ECC_NIST_P256+SIGN_VERIFY for ECDSA)."
+  description = "Cryptographic configuration of the key. Pairs with key_usage (e.g. RSA_2048+SIGN_VERIFY for OIDC JWT signing, SYMMETRIC_DEFAULT+ENCRYPT_DECRYPT for envelope encryption, HMAC_256+GENERATE_VERIFY_MAC for MAC, ECC_NIST_P256+SIGN_VERIFY for ECDSA, ML_DSA_65+SIGN_VERIFY for post-quantum ML-DSA signing)."
   default     = "SYMMETRIC_DEFAULT"
 
   validation {
@@ -50,18 +50,19 @@ variable "key_spec" {
         "RSA_2048", "RSA_3072", "RSA_4096",
         "ECC_NIST_P256", "ECC_NIST_P384", "ECC_NIST_P521",
         "ECC_SECG_P256K1",
+        "ML_DSA_44", "ML_DSA_65", "ML_DSA_87",
         "HMAC_224", "HMAC_256", "HMAC_384", "HMAC_512",
         "SM2",
       ],
       var.key_spec,
     )
-    error_message = "The key_spec must be one of the AWS KMS-supported specs (SYMMETRIC_DEFAULT, RSA_*, ECC_*, HMAC_*, SM2)."
+    error_message = "The key_spec must be one of the AWS KMS-supported specs (SYMMETRIC_DEFAULT, RSA_*, ECC_*, ML_DSA_*, HMAC_*, SM2)."
   }
 }
 
 variable "key_usage" {
   type        = string
-  description = "Intended use of the key. Must be valid for the chosen key_spec: SYMMETRIC_DEFAULT supports ENCRYPT_DECRYPT or GENERATE_VERIFY_MAC (HMAC); RSA supports ENCRYPT_DECRYPT or SIGN_VERIFY; ECC supports SIGN_VERIFY (or KEY_AGREEMENT for ECC_NIST_P256/P384/P521); HMAC_* requires GENERATE_VERIFY_MAC; SM2 supports ENCRYPT_DECRYPT, SIGN_VERIFY, or KEY_AGREEMENT."
+  description = "Intended use of the key. Must be valid for the chosen key_spec: SYMMETRIC_DEFAULT supports ENCRYPT_DECRYPT or GENERATE_VERIFY_MAC (HMAC); RSA supports ENCRYPT_DECRYPT or SIGN_VERIFY; ECC supports SIGN_VERIFY (or KEY_AGREEMENT for ECC_NIST_P256/P384/P521); ML_DSA_* requires SIGN_VERIFY; HMAC_* requires GENERATE_VERIFY_MAC; SM2 supports ENCRYPT_DECRYPT, SIGN_VERIFY, or KEY_AGREEMENT."
   default     = "ENCRYPT_DECRYPT"
 
   validation {
