@@ -81,7 +81,7 @@ The callback body:
   "deployments_role_arn": "arn:aws:iam::123456789012:role/rvn-…-deployments",
   "terraform_role_arn": "arn:aws:iam::123456789012:role/rvn-…-terraform",
   "sandboxes_role_arn": "arn:aws:iam::123456789012:role/rvn-…-sandboxes",
-  "role_version": "1.0.76"
+  "role_version": "1.0.77"
 }
 ```
 

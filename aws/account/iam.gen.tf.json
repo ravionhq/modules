@@ -1,5 +1,5 @@
 {
-  "//": "Generated from Ravion's CloudFormation template (role version 1.0.76). Do not edit: the same generator writes both, so they grant exactly the same permissions.",
+  "//": "Generated from Ravion's CloudFormation template (role version 1.0.77). Do not edit: the same generator writes both, so they grant exactly the same permissions.",
   "locals": {
     "ravion_deployments_enabled": "${var.enable_deployments}",
     "ravion_oidc_provider_arn": "${var.oidc_provider_arn != \"\" ? var.oidc_provider_arn : aws_iam_openid_connect_provider.oidc_provider[0].arn}",
@@ -1324,7 +1324,10 @@
               "sts:SetSourceIdentity"
             ],
             "Effect": "Allow",
-            "Resource": "arn:aws:iam::*:role/rvn-sandbox-host-*-artifacts",
+            "Resource": [
+              "arn:aws:iam::*:role/rvn-sandbox-host-*-artifacts",
+              "arn:aws:iam::*:role/rvn-sandbox-host-*-cache"
+            ],
             "Sid": "SandboxesArtifactReadRole"
           }
         ],
@@ -1659,7 +1662,7 @@
         "Version": "2012-10-17"
       }
     },
-    "ravion_role_version": "1.0.76",
+    "ravion_role_version": "1.0.77",
     "ravion_sandboxes_enabled": "${(var.enable_sandboxes || var.enable_deployments || var.enable_terraform)}",
     "ravion_terraform_enabled": "${var.enable_terraform}"
   },
