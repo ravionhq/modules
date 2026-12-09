@@ -6,8 +6,9 @@ terraform {
   required_providers {
     aws = {
       source = "hashicorp/aws"
-      # 6.19 is the first release that accepts the nodejs24.x Lambda runtime.
-      version = ">= 6.19"
+      # 6.75 is the first release that accepts Lambda function timeouts above
+      # 900 seconds (needed for the 30-minute on-demand timeout).
+      version = ">= 6.75"
     }
   }
 }

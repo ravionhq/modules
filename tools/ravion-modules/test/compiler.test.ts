@@ -148,7 +148,16 @@ describe("compiler", () => {
       '<< module.input.allowed_methods == "all" ? ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"] : module.input.allowed_methods == "read_options" ? ["GET", "HEAD", "OPTIONS"] : ["GET", "HEAD"] >>',
     );
     assert.equal(behavior.cached_methods, undefined);
-    assert.equal(findInput(inputs, "cache_policy").default, "4cc15a8a-d715-48a4-82b8-cc0b614638fe");
+    assert.equal(findInput(inputs, "cache_policy").default, "origin_cache_control_accept");
+    assert.ok(getValueOptions(findInput(inputs, "cache_policy")).includes("4cc15a8a-d715-48a4-82b8-cc0b614638fe"));
+    assert.equal(
+      behavior.cache_policy_id,
+      '<< module.input.cache_policy == "custom" ? module.input.cache_policy_custom_id : module.input.cache_policy == "origin_cache_control_accept" ? nil : module.input.cache_policy >>',
+    );
+    assert.equal(
+      getTerraformVariable(compiled.module, "accept_header_cache_key_enabled"),
+      '<< module.input.cache_policy == "origin_cache_control_accept" >>',
+    );
 
     const readme = compiled.module.readme;
     assert.ok(typeof readme === "string");

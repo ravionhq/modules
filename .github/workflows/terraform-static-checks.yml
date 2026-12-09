@@ -175,6 +175,7 @@ jobs:
               bash compute/autoscaling/tests/check_group_replacement.sh
               tofu -chdir=compute/ec2_service init -backend=false
               tofu -chdir=compute/ec2_service test -filter=tests/deploy_process_and_logs.tftest.hcl
+              bash compute/ec2_service/tests/env_file_load_test.sh
 
           - name: alterNAT module
             run: |
