@@ -38,7 +38,7 @@ resource "terraform_data" "callback" {
   ]
 
   provisioner "local-exec" {
-    command = "curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 --retry 5 --retry-all-errors --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
+    command = "curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 5 --retry-all-errors --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
     environment = {
       RAVION_CALLBACK_URL     = var.callback_url
       RAVION_CALLBACK_BODY    = local.callback_body
@@ -62,6 +62,10 @@ resource "terraform_data" "callback" {
   ]
 }
 
+# Each report gives up within a minute, retries included (--retry-max-time
+# bounds the retries, --max-time each attempt), so an unreachable Ravion
+# never holds up apply or destroy for long.
+
 # On terraform destroy, tells Ravion the roles are going away before they are
 # deleted, so it stops using them. Best effort: destroy continues if Ravion
 # cannot be reached or the token has expired. The values live in input,
@@ -83,7 +87,7 @@ resource "terraform_data" "disconnect" {
   provisioner "local-exec" {
     when       = destroy
     on_failure = continue
-    command    = "[ \"$RAVION_SEND_CALLBACK\" = true ] || exit 0; curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 --retry 3 --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
+    command    = "[ \"$RAVION_SEND_CALLBACK\" = true ] || exit 0; curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 3 --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
     environment = {
       RAVION_SEND_CALLBACK    = tostring(self.input.send)
       RAVION_CALLBACK_URL     = self.input.url
