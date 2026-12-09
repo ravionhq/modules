@@ -66,7 +66,7 @@ locals {
   # legacy Terraform ALB rules stay only for wildcard-covered hostnames while
   # the cluster wildcard still points at the Terraform ALB.
   ravion_host_headers        = local.effective_domains
-  ravion_legacy_host_headers = local.gateway_alb_ready ? (local.wildcard_needs_legacy_alb ? local.wildcard_covered : []) : local.effective_domains
+  ravion_legacy_host_headers = local.gateway_alb_ready ? (local.wildcard_needs_legacy_alb ? local.wildcard_covered : []) : local.ravion_host_headers
   ravion_host_header_chunks  = chunklist(local.ravion_legacy_host_headers, 5)
 
   custom_domain_target_dns_name = local.gateway_alb_ready ? var.gateway_alb_dns_name : var.cluster_alb_dns_name
