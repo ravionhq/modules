@@ -2,6 +2,10 @@
 {{- if and .Values.spotBurst.enabled .Values.rollout.enabled -}}
 {{- fail "spotBurst.enabled cannot be combined with rollout.enabled (progressive delivery strategies require rolling updates for spotBurst)" -}}
 {{- end -}}
+{{- $rolloutStrategy := .Values.rollout.strategy | default "rolling" -}}
+{{- if and .Values.spotBurst.enabled (ne $rolloutStrategy "rolling") -}}
+{{- fail (printf "spotBurst.enabled cannot be combined with progressive rollout.strategy %q (only \"rolling\" is supported with spotBurst)" $rolloutStrategy) -}}
+{{- end -}}
 {{- /*
 Staged Deployment -> Rollout migration: when switching an existing
 Deployment-backed Helm release to Argo Rollouts, keep rendering the existing

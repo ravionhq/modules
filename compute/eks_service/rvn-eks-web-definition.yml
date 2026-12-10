@@ -258,6 +258,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
     - id: deployment_strategy
       label: Deployment strategy
       type: string
@@ -269,6 +271,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
       values:
         - label: Rolling
           description: Replace pods in place while keeping the service available.
@@ -294,6 +298,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy:
           - blue_green
           - linear
@@ -310,6 +316,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy: linear
     - id: linear_step_bake_time_in_minutes
       label: Linear step bake time in minutes
@@ -323,6 +331,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy: linear
     - id: canary_percent
       label: Canary percent
@@ -336,6 +346,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy: canary
     - id: canary_bake_time_in_minutes
       label: Canary bake time in minutes
@@ -349,6 +361,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy: canary
     - id: deployment_pause_stages
       label: Manual approval gates
@@ -404,6 +418,8 @@ module:
           not: kubernetes_service
         gateway_api_enabled: true
         argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
         deployment_strategy:
           - blue_green
           - linear
@@ -857,7 +873,7 @@ module:
       - ../../partials/deploy/eks-workload-deploy-common.yml
     strategy: |
       <<
-      (module.input.deployment_strategy == nil || module.input.deployment_strategy == "rolling") ? {
+      (module.input.deployment_strategy == nil || module.input.deployment_strategy == "rolling" || module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand")) ? {
         "type": "rolling"
       } :
       module.input.deployment_strategy == "blue_green" ? {
@@ -979,7 +995,7 @@ module:
                   # Argo Rollouts is installed on the cluster (except spotBurst), so
                   # switching strategies later never changes Kubernetes resource kind.
                   enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") >>'
-                  strategy: '<< module.input.deployment_strategy != nil ? module.input.deployment_strategy : "rolling" >>'
+                  strategy: '<< (module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand")) ? "rolling" : (module.input.deployment_strategy != nil ? module.input.deployment_strategy : "rolling") >>'
                   bakeTimeMinutes: '<< module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10 >>'
                   canary:
                     percent: '<< module.input.canary_percent != nil ? module.input.canary_percent : 5 >>'

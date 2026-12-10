@@ -118,7 +118,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
-      {{- if and (not .Values.gateway.enabled) .Values.targetGroupBinding.podReadinessGate .Values.targetGroupArns }}
+      {{- if and .Values.targetGroupBinding.podReadinessGate .Values.targetGroupArns }}
       readinessGates:
         {{- range $index, $arn := .Values.targetGroupArns }}
         - conditionType: {{ printf "target-health.elbv2.k8s.aws/%s" (include "rvn-eks-web.targetGroupBindingName" (list $ $index)) }}
