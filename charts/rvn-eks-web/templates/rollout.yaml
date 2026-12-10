@@ -3,6 +3,9 @@
 {{- fail "spotBurst.enabled cannot be combined with rollout.enabled" -}}
 {{- end -}}
 {{- $strategy := .Values.rollout.strategy | default "rolling" -}}
+{{- if and (ne $strategy "rolling") .Values.targetGroupArns -}}
+{{- fail (printf "rollout.strategy %q cannot run while legacy targetGroupArns are still attached; cut DNS over to Kubernetes Gateway API so legacy TargetGroupBindings are removed before enabling progressive delivery" $strategy) -}}
+{{- end -}}
 {{- $bakeMinutes := 10 -}}
 {{- if not (kindIs "invalid" .Values.rollout.bakeTimeMinutes) -}}
 {{- $bakeMinutes = int .Values.rollout.bakeTimeMinutes -}}

@@ -873,7 +873,7 @@ module:
       - ../../partials/deploy/eks-workload-deploy-common.yml
     strategy: |
       <<
-      (module.input.deployment_strategy == nil || module.input.deployment_strategy == "rolling" || module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand")) ? {
+      (module.input.deployment_strategy == nil || module.input.deployment_strategy == "rolling" || module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") || (stack.output.target_group_arn != nil && stack.output.target_group_arn != "")) ? {
         "type": "rolling"
       } :
       module.input.deployment_strategy == "blue_green" ? {
@@ -995,7 +995,7 @@ module:
                   # Argo Rollouts is installed on the cluster (except spotBurst), so
                   # switching strategies later never changes Kubernetes resource kind.
                   enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") >>'
-                  strategy: '<< (module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand")) ? "rolling" : (module.input.deployment_strategy != nil ? module.input.deployment_strategy : "rolling") >>'
+                  strategy: '<< (module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") || (stack.output.target_group_arn != nil && stack.output.target_group_arn != "")) ? "rolling" : (module.input.deployment_strategy != nil ? module.input.deployment_strategy : "rolling") >>'
                   bakeTimeMinutes: '<< module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10 >>'
                   canary:
                     percent: '<< module.input.canary_percent != nil ? module.input.canary_percent : 5 >>'
