@@ -48,12 +48,12 @@ variable "send_callback" {
 }
 
 variable "pool_id" {
-  description = "Workload identity pool id. Deleted pools are kept for 30 days and their ids cannot be reused in that time, so pick a new id when reinstalling after a destroy."
+  description = "Workload identity pool id. Defaults to ravion-<connection suffix>-<random>, new for each install, because Google blocks a deleted pool's id for 30 days."
   type        = string
-  default     = "ravion"
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-z0-9-]{4,32}$", var.pool_id)) && !startswith(var.pool_id, "gcp-")
+    condition     = var.pool_id == null || (can(regex("^[a-z0-9-]{4,32}$", coalesce(var.pool_id, "xxxx"))) && !startswith(coalesce(var.pool_id, "x"), "gcp-"))
     error_message = "pool_id must be 4-32 lowercase letters, digits or hyphens and must not start with gcp-."
   }
 }

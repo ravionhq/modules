@@ -12,6 +12,17 @@ Version: [`VERSION`](VERSION) · Changes: [`CHANGELOG.md`](CHANGELOG.md) ·
 Purposes and permissions: [`catalog.gen.tf.json`](catalog.gen.tf.json)
 (generated, do not edit).
 
+## Names
+
+Several Ravion connections can share a project. Each one owns its own pool,
+provider, service accounts and custom roles, and its own Terraform state.
+Their names end in the connection's suffix: the first 8 hex digits of the
+SHA-256 of the connection id (`ravion_account_id`). Below, `ravion-runner`
+stands for `ravion-runner-<suffix>` and `ravion_read` for
+`ravion_read_<suffix>`. The pool id is `ravion-<suffix>-<random>`, with 4
+random hex digits chosen once per install (see "Uninstalling and
+reinstalling"). The enabled APIs are shared: the setup never disables them.
+
 ## Products
 
 The setup always creates the core connection: the workload identity pool and
@@ -33,7 +44,7 @@ what the setup created for it.
 | Resource                                                                                               | Purpose                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `google_project_service` (×12)                                                                         | Enables the APIs Ravion calls (`enable_apis = false` to skip).                                                                                                                                                                                                                                                        |
-| Workload identity pool `ravion` + OIDC provider `ravion-<connection>`                                  | Trusts `issuer_uri` (default `https://oidc.ravion.com`). No `allowed_audiences`, so tokens must carry the provider's own resource name as `aud`.                                                                                                                                                                      |
+| Workload identity pool `ravion-<suffix>-<random>` + OIDC provider `ravion-<connection>`                | Trusts `issuer_uri` (default `https://oidc.ravion.com`). No `allowed_audiences`, so tokens must carry the provider's own resource name as `aud`.                                                                                                                                                                      |
 | Provider attribute condition                                                                           | Only tokens minted for **this** connection (`rvn:connection == ravion_account_id`, `sub == rvn:gcp:<id>:purpose:<rvn:purpose>`) by Ravion's API or automation workers (`rvn:caller_service in allowed_callers`). Ravion is a multi-tenant issuer, so this condition is what keeps other Ravion customers' tokens out. |
 | Attribute mapping                                                                                      | `google.subject = sub`, `attribute.connection`, `attribute.purpose`, `attribute.caller` from the `rvn:*` claims. Audit logs show the subject, so every call names its Ravion purpose.                                                                                                                                 |
 | Tier service accounts `ravion-read`, `ravion-ops`, `ravion-compute`, `ravion-sandbox`, `ravion-deploy` | What Ravion impersonates, for the products installed. Each holds a project custom role `ravion_<tier>` with exactly the permissions of its purposes.                                                                                                                                                                  |
@@ -50,22 +61,22 @@ Callback body:
   "ravion_account_id": "gcpact_…",
   "project_id": "my-project",
   "project_number": "123456789012",
-  "workload_identity_provider": "projects/123456789012/locations/global/workloadIdentityPools/ravion/providers/ravion-…",
-  "pool_id": "ravion",
+  "workload_identity_provider": "projects/123456789012/locations/global/workloadIdentityPools/ravion-1a2b3c4d-9f3e/providers/ravion-…",
+  "pool_id": "ravion-1a2b3c4d-9f3e",
   "provider_id": "ravion-…",
   "issuer_uri": "https://oidc.ravion.com",
   "service_accounts": {
-    "read": "ravion-read@…",
+    "read": "ravion-read-1a2b3c4d@…",
     "ops": "…",
     "compute": "…",
     "sandbox": "…",
     "deploy": "…"
   },
   "attached_service_accounts": {
-    "runner": "ravion-runner@…",
-    "sandbox-host": "ravion-sandbox-host@…"
+    "runner": "ravion-runner-1a2b3c4d@…",
+    "sandbox-host": "ravion-sandbox-host-1a2b3c4d@…"
   },
-  "setup_version": "1.2.0",
+  "setup_version": "1.3.0",
   "products": ["sandboxes", "terraform"]
 }
 ```
@@ -92,8 +103,8 @@ permission errors. `roles/editor` cannot change IAM policies, so modules that
 manage IAM also need `roles/resourcemanager.projectIamAdmin`.
 
 Limits that matter: a custom role holds at most 3,000 permissions and a
-project at most 300 custom roles; the attribute condition is at most 4,096
-characters.
+project at most 300 custom roles (each connection creates up to five); the
+attribute condition is at most 4,096 characters.
 
 ## Versions
 
@@ -140,11 +151,12 @@ with your credentials.
 
 `terraform destroy` removes everything, after which Ravion can no longer reach
 the project. Ravion gives you the command for it, which works from any Cloud
-Shell since the state is in Ravion's state backend. Deleted workload identity pools and providers are kept for 30
-days and their ids cannot be reused in that time; reinstall with a different
-`pool_id`/`provider_id`, or undelete them (`gcloud iam workload-identity-pools
-undelete`). Deleted custom roles are undeleted by the Google provider when
-recreated.
+Shell since the state is in Ravion's state backend. Google keeps deleted
+workload identity pools for 30 days and blocks their ids in that time, so
+each install picks a new random part for its pool id and a reinstall never
+collides with the pool it deleted. Deleted custom roles are undeleted by the
+Google provider when recreated, and deleted service account ids can be reused
+at once.
 
 ## Org policies that can block the setup
 
