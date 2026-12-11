@@ -53,9 +53,11 @@ locals {
     [for association in data.aws_vpc.this.cidr_block_associations : association.cidr_block if association.state == "associated"],
   ))
 
-  # Target group names share ELBv2's 32-character limit with the load
-  # balancer. Short names stay readable; long names keep a stable hash.
-  target_group_name_prefix = length(var.name) <= 26 ? var.name : "${substr(var.name, 0, 17)}-${substr(sha1(var.name), 0, 8)}"
+  # Target group names share ELBv2's 32-character limit with the load balancer.
+  # IP target groups use a distinct -https-ip / -http-ip suffix so upgrading an
+  # existing instance-backed cluster with create_before_destroy never collides
+  # with the legacy -https / -http target group names.
+  target_group_name_prefix = length(var.name) <= 23 ? var.name : "${substr(var.name, 0, 14)}-${substr(sha1(var.name), 0, 8)}"
 
   # AWS APIs are always HTTPS on 443. A control plane on another port needs
   # that port as well.
