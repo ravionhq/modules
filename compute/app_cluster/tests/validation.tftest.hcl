@@ -40,6 +40,42 @@ mock_provider "aws" {
       arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:targetgroup/apps-http/2222222222222222"
     }
   }
+
+  override_resource {
+    target = aws_iam_role.router
+    values = {
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+    }
+  }
+
+  override_resource {
+    target = aws_iam_role.router_execution
+    values = {
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-exec-apps"
+    }
+  }
+
+  override_resource {
+    target = aws_cloudwatch_log_group.router
+    values = {
+      arn = "arn:aws:logs:us-east-2:123456789012:log-group:/ecs/apps-router"
+    }
+  }
+
+  override_resource {
+    target = aws_ecs_cluster.router
+    values = {
+      id  = "arn:aws:ecs:us-east-2:123456789012:cluster/apps-router"
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/apps-router"
+    }
+  }
+
+  override_resource {
+    target = aws_ecs_task_definition.router
+    values = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/apps-router:1"
+    }
+  }
 }
 
 mock_provider "ravion" {
@@ -249,4 +285,36 @@ run "a_secret_name_listed_twice_is_refused" {
   }
 
   expect_failures = [var.secrets]
+}
+
+run "invalid_fargate_cpu_memory_pair_is_refused" {
+  command = plan
+
+  variables {
+    router_cpu    = 256
+    router_memory = 4096
+  }
+
+  expect_failures = [var.router_memory]
+}
+
+run "router_max_tasks_below_min_tasks_is_refused" {
+  command = plan
+
+  variables {
+    router_min_tasks = 4
+    router_max_tasks = 2
+  }
+
+  expect_failures = [var.router_max_tasks]
+}
+
+run "invalid_sandbox_host_security_group_id_is_refused" {
+  command = plan
+
+  variables {
+    sandbox_host_security_group_id = "not-a-sg"
+  }
+
+  expect_failures = [var.sandbox_host_security_group_id]
 }

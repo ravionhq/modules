@@ -4,8 +4,8 @@ definition:
   name: App Cluster
   description: Runs the apps you deploy with ravion deploy, each in its own sandbox on an execution environment's sandbox pool, and serves them under a managed wildcard domain and your own domains through a Network Load Balancer and a router that wakes a paused app on request.
 release:
-  version: 0.3.0
-  description: 'The Network Load Balancer TLS listener now uses the ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09 security policy, which adds post-quantum (ML-KEM) key exchange for TLS 1.3 clients. TLS 1.2 clients now need an ECDHE cipher with AES-GCM.'
+  version: 0.4.0
+  description: 'The App Cluster router now runs as an auto-scaled, multi-AZ Amazon ECS Fargate service managed by Terraform behind the Network Load Balancer, replacing the single EC2 router instance and AMI lifecycle.'
 module:
   outputs:
     - id: wildcard_domain_name
@@ -26,9 +26,21 @@ module:
     - id: router_security_group_id
       type: string
       label: Router security group ID
-    - id: router_instance_profile_name
+    - id: router_role_arn
       type: string
-      label: Router instance profile
+      label: Router task role ARN
+    - id: router_ecs_cluster_arn
+      type: string
+      label: Router ECS cluster ARN
+    - id: router_ecs_cluster_name
+      type: string
+      label: Router ECS cluster name
+    - id: router_ecs_service_name
+      type: string
+      label: Router ECS service name
+    - id: router_log_group_name
+      type: string
+      label: Router log group name
     - id: traffic_target_group_arn
       type: string
       label: HTTPS target group ARN
@@ -199,13 +211,56 @@ module:
     - id: section_router
       label: Router
       type: section
-    - id: router_instance_type
-      label: Router instance type
-      type: string
+    - id: router_min_tasks
+      label: Minimum router tasks
+      type: number
+      description: Tasks kept running across Availability Zones. Use at least 2 for high availability.
       required: true
-      default: t3.micro
-      no_options_message: Select a VPC Network, or enter an AWS account and region, to load available EC2 instance types.
-      values: $values:aws/ec2/instances?awsAccountId=<<module.input.aws_account_id>>&region=<<module.input.aws_region>>
+      default: 2
+      min: 1
+    - id: router_max_tasks
+      label: Maximum router tasks
+      type: number
+      description: Upper limit for ECS auto scaling on CPU and memory.
+      required: true
+      default: 10
+      min: 1
+    - id: router_cpu
+      label: Router CPU units
+      type: number
+      description: Fargate CPU per task (256 = 0.25 vCPU, 512 = 0.5 vCPU, 1024 = 1 vCPU).
+      required: true
+      default: 256
+      values:
+        - label: 0.25 vCPU (256)
+          value: 256
+        - label: 0.5 vCPU (512)
+          value: 512
+        - label: 1 vCPU (1024)
+          value: 1024
+        - label: 2 vCPU (2048)
+          value: 2048
+        - label: 4 vCPU (4096)
+          value: 4096
+    - id: router_memory
+      label: Router memory (MiB)
+      type: number
+      description: Fargate memory per task; must be valid for the selected CPU.
+      required: true
+      default: 512
+      min: 512
+    - id: router_use_spot
+      label: Use Fargate Spot for extra router tasks
+      type: boolean
+      description: Keeps 1 on-demand task as a base and places additional tasks on Fargate Spot.
+      default: false
+    - id: router_image
+      label: Router container image
+      type: string
+      description: Container image URI for the ECS Fargate router tasks.
+      required: true
+      default: public.ecr.aws/ravion/app-router:latest
+      collapsible: true
     - id: section_app_defaults
       label: App defaults
       type: section
@@ -292,7 +347,13 @@ module:
         ravion_aws_account_id: << module.input.aws_account_id >>
         ravion_domain_name: << module.input.ravion_domain_name >>
         region: << module.input.aws_region >>
+        router_cpu: << module.input.router_cpu >>
+        router_image: << module.input.router_image >>
+        router_max_tasks: << module.input.router_max_tasks >>
+        router_memory: << module.input.router_memory >>
+        router_min_tasks: << module.input.router_min_tasks >>
         router_subnet_ids: << module.input.private_subnet_ids >>
+        router_use_spot: << module.input.router_use_spot || false >>
         tags:
           $include: ../../partials/stack/ravion-tags.yml
         vpc_id: << module.input.vpc_id >>
@@ -310,12 +371,9 @@ module:
       dnsName: << module.output.load_balancer_dns_name >>
       zoneId: << module.output.load_balancer_zone_id >>
     router:
-      instanceType: << module.input.router_instance_type >>
-      subnetIds: << module.output.router_subnet_ids >>
-      securityGroupId: << module.output.router_security_group_id >>
-      instanceProfileName: << module.output.router_instance_profile_name >>
-      trafficTargetGroupArn: << module.output.traffic_target_group_arn >>
-      redirectTargetGroupArn: << module.output.redirect_target_group_arn >>
+      roleArn: << module.output.router_role_arn >>
+      ecsClusterArn: << module.output.router_ecs_cluster_arn >>
+      ecsServiceName: << module.output.router_ecs_service_name >>
     defaults:
       cpu: << module.input.app_cpu >>
       memoryMib: << module.input.app_memory * 1024 >>
@@ -693,54 +751,45 @@ module:
           statistic: Maximum
           dimensions:
             Router: << module.id >>
-      - id: router_instance_cpu
-        name: Router instance CPU utilization
+      - id: router_ecs_cpu
+        name: Router ECS CPU utilization
         type: line
         source:
           type: cloudwatch
           aws_account_id: << module.input.aws_account_id >>
           region: << module.output.region >>
-          namespace: Ravion/AppRouter
-          name: RouterInstanceCPUUtilization
-          statistic: Maximum
+          namespace: AWS/ECS
+          name: CPUUtilization
+          statistic: Average
           dimensions:
-            Router: << module.id >>
-      - id: router_instance_memory
-        name: Router instance memory utilization
+            ClusterName: << module.output.router_ecs_cluster_name >>
+            ServiceName: << module.output.router_ecs_service_name >>
+      - id: router_ecs_memory
+        name: Router ECS memory utilization
         type: line
         source:
           type: cloudwatch
           aws_account_id: << module.input.aws_account_id >>
           region: << module.output.region >>
-          namespace: Ravion/AppRouter
-          name: RouterInstanceMemoryUtilization
-          statistic: Maximum
+          namespace: AWS/ECS
+          name: MemoryUtilization
+          statistic: Average
           dimensions:
-            Router: << module.id >>
-      - id: router_instance_network_in
-        name: Router instance network in
+            ClusterName: << module.output.router_ecs_cluster_name >>
+            ServiceName: << module.output.router_ecs_service_name >>
+      - id: router_ecs_running_tasks
+        name: Running router tasks
         type: line
         source:
           type: cloudwatch
           aws_account_id: << module.input.aws_account_id >>
           region: << module.output.region >>
-          namespace: Ravion/AppRouter
-          name: RouterInstanceNetworkInBytes
-          statistic: Sum
+          namespace: ECS/ContainerInsights
+          name: RunningTaskCount
+          statistic: Average
           dimensions:
-            Router: << module.id >>
-      - id: router_instance_network_out
-        name: Router instance network out
-        type: line
-        source:
-          type: cloudwatch
-          aws_account_id: << module.input.aws_account_id >>
-          region: << module.output.region >>
-          namespace: Ravion/AppRouter
-          name: RouterInstanceNetworkOutBytes
-          statistic: Sum
-          dimensions:
-            Router: << module.id >>
+            ClusterName: << module.output.router_ecs_cluster_name >>
+            ServiceName: << module.output.router_ecs_service_name >>
       - id: hosts_running
         name: Running host minutes
         type: line
@@ -775,9 +824,9 @@ module:
 
     - A **wildcard domain and certificate** on Ravion's managed apex. Every app address is a hostname one label below it.
     - **Custom domains**, if you add any: wildcards such as `*.apps.example.com` in DNS zones you control, covered by one more certificate.
-    - An internet-facing **Network Load Balancer** that terminates TLS with those certificates.
-    - A **router** behind the load balancer that sends each hostname to its app. Ravion runs the router instance and replaces it with a new one, launched and ready before the old one stops, when a new router release ships.
-    - **Security groups** for the load balancer and the router.
+    - An internet-facing **Network Load Balancer** that terminates TLS with those certificates and forwards traffic using PROXY protocol v2.
+    - An auto-scaled, multi-AZ **ECS Fargate router service** behind the load balancer that sends each hostname to its app and wakes paused apps on request. Router container image updates roll out through Terraform with zero-downtime ECS deployments and automatic circuit-breaker rollback.
+    - **Security groups** for the load balancer and the router, plus the ingress rule admitting the router to the execution environment's sandbox hosts.
 
     The apps run in sandboxes on the execution environment's sandbox pool. Requests go from the browser to the load balancer, to the router, to the app's sandbox. They stay inside your AWS account.
 
@@ -825,19 +874,20 @@ module:
     | Load balancer | TCP 443 and 80 from the allowed CIDRs | The router's three ports |
     | Router | TCP 8080, 8081 and 8082 from the load balancer's group | TCP 443 to any address; TCP 20000-20999 to the VPC's address ranges |
 
-    No CIDR reaches the router. While the router runs, Ravion adds a rule to the execution environment's security group that admits the router's group on TCP 20000-20999, the ports its sandbox hosts serve apps on, and removes it when the router stops.
+    No CIDR reaches the router. Inside a Ravion stack run, Terraform also manages the ingress rule on the execution environment's security group that admits the router's security group on TCP 20000-20999, the ports its sandbox hosts serve apps on.
 
-    The router's instance role allows it to publish its metrics to CloudWatch, in the `Ravion/AppRouter` namespace only, and adds AWS Systems Manager Session Manager access for operators.
+    The router's ECS task role allows it to publish its metrics to CloudWatch in the `Ravion/AppRouter` namespace only, and serves as the IAM identity verified by Ravion via STS `GetCallerIdentity` when tasks enroll.
 
     ## Destroying the cluster
 
-    Delete the cluster's apps first: Ravion refuses to destroy a cluster that has apps. The destroy then stops the router, and Ravion removes the router's rule from the execution environment's security group, before Terraform removes the rest. The execution environment and its sandbox pool stay.
+    Delete the cluster's apps first: Ravion refuses to destroy a cluster that has apps. Terraform then removes the ECS service, host ingress rule, load balancer, target groups and security groups in dependency order. The execution environment and its sandbox pool stay.
 
     ## Metrics
 
     The Metrics tab reads CloudWatch in your account:
 
-    - Router, published every minute: requests, responses by status class, latency average and maximum, requests and 5xx responses per hostname, requests for unknown hostnames, app wakes, wake failures and wake duration, requests held during a wake, open WebSockets, routes, whether the router is connected to Ravion, the router's memory, and the CPU, memory and network use of the instance it runs on.
+    - Router, published every minute: requests, responses by status class, latency average and maximum, requests and 5xx responses per hostname, requests for unknown hostnames, app wakes, wake failures and wake duration, requests held during a wake, open WebSockets, routes, whether the router is connected to Ravion, and router memory.
+    - ECS Fargate service: CPU utilization, memory utilization, and running task count.
     - Load balancer: healthy and unhealthy routers, new and active connections, data processed, peak throughput, capacity units, client TLS errors, connections the allowed CIDRs block, and resets by side.
     - Sandbox pool: host minutes running and busy on the execution environment's pool, from the minute each running host reports. They cover the whole pool, hosts running other sandboxes than the apps included.
 
@@ -853,7 +903,12 @@ module:
     | Ravion domain | No | {module} | Base for app addresses on Ravion's managed apex |
     | Custom domains | No | - | Wildcards such as *.apps.example.com, at most 10 |
     | Allowed source CIDRs | No | 0.0.0.0/0 | Sources allowed to open the apps |
-    | Router instance type | Yes | t3.micro | Instance type of the router |
+    | Minimum router tasks | Yes | 2 | Multi-AZ Fargate tasks kept running |
+    | Maximum router tasks | Yes | 10 | Upper limit for ECS Application Auto Scaling |
+    | Router CPU units | Yes | 256 | Fargate CPU per router task |
+    | Router memory (MiB) | Yes | 512 | Fargate memory per router task |
+    | Use Fargate Spot for extra router tasks | No | false | Keeps 1 on-demand base task and runs additional tasks on Fargate Spot |
+    | Router container image | Yes | public.ecr.aws/ravion/app-router:latest | Container image URI for the router tasks |
     | vCPUs, memory, disk | Yes | 2, 4 GiB, 20 GiB | App defaults |
     | Idle timeout | Yes | 15 minutes | App default; 0 never pauses |
     | Max vCPUs, memory, disk per app | Yes | 8, 16 GiB, 100 GiB | App limits |
@@ -866,10 +921,10 @@ module:
 
     ## Design decisions
 
-    - TLS ends at the load balancer with certificates Ravion issues and renews. The router receives plain HTTP/1.1, and WebSocket upgrades pass through.
+    - TLS ends at the load balancer with certificates Ravion issues and renews. The router receives plain HTTP/1.1 wrapped in HAProxy PROXY protocol v2, and WebSocket upgrades pass through.
     - Port 80 reaches the router, which redirects to HTTPS. A Network Load Balancer cannot redirect by itself.
-    - Ravion runs the router instance, so a new router release reaches the cluster without a stack run.
-    - The rule that admits the router to the execution environment's hosts is Ravion's, not the stack's: it exists only while the router runs, so destroying the stack never meets a rule that names the router's group.
+    - The router runs as an Amazon ECS Fargate service (ARM64 Graviton by default) managed directly by Terraform, eliminating EC2 instances and AMIs while providing multi-AZ high availability and automatic horizontal scaling.
+    - Router tasks authenticate to Ravion with their ECS task IAM role via SigV4-signed STS `GetCallerIdentity`, so auto-scaled tasks enroll automatically without static secrets or platform pre-registration.
     - The load balancer, the router and the hosts use IPv4.
     - The load balancer writes no access logs.
 
