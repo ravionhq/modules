@@ -1,0 +1,142 @@
+definition:
+  type: rvn-machine-image
+  name: Machine Image
+  description: A sandbox machine image of your own. Each deploy builds the image from its packages and commands, or from a Dockerfile, and makes it the image your pipeline steps boot by name.
+release:
+  version: 0.2.0
+  description: A deploy builds the image in your sandbox pools.
+module:
+  inputs:
+    - id: section_image
+      label: Image
+      type: section
+    - id: image_name
+      description: The name a pipeline step gives as its sandbox image.
+      immutable: true
+      label: Image name
+      patterns:
+        - message: Up to 40 lowercase letters, numbers, or hyphens. Start with a letter.
+          pattern: ^[a-z][a-z0-9-]{0,39}$
+      placeholder: ci
+      required: true
+      type: string
+    - id: sandbox_pools
+      description: The execution environments whose sandbox pools build the image on each deploy. A step on another pool copies the build from one of these in its region, or builds it on its first use.
+      label: Sandbox pools
+      required: true
+      type: string_array
+      values: $values:ravion/execution_environments
+    - id: section_build
+      label: Build
+      type: section
+    - id: source
+      default: recipe
+      label: Build from
+      required: true
+      type: string
+      values:
+        - description: Packages and commands installed on a Ravion image.
+          label: Packages and commands
+          value: recipe
+        - description: A Dockerfile whose FROM names a Ravion image.
+          label: Dockerfile
+          value: dockerfile
+    - id: base
+      default: ubuntu-26
+      description: The Ravion image the build starts from.
+      label: Base image
+      required: true
+      show_when:
+        source: recipe
+      type: string
+      values:
+        - label: Ubuntu 26
+          value: ubuntu-26
+        - label: Ubuntu 24
+          value: ubuntu-24
+    - add_button_label: Add package
+      default: []
+      description: Distro packages to install, each a name or name=version.
+      id: packages
+      label: Packages
+      placeholder: build-essential
+      show_when:
+        source: recipe
+      type: string_array
+    - add_button_label: Add command
+      default: []
+      description: Shell commands, run as root after the packages, in order.
+      id: run
+      label: Commands
+      placeholder: curl -fsSL https://example.com/install.sh | sh
+      show_when:
+        source: recipe
+      type: string_array
+    - collapsible: true
+      default: {}
+      description: Environment the build's commands run with, and every command in a sandbox on the image starts with.
+      id: env
+      label: Environment variables
+      required: false
+      show_when:
+        source: recipe
+      type: object
+    - description: The Dockerfile's text. The build has no build context, so COPY and ADD are refused.
+      id: dockerfile
+      label: Dockerfile
+      placeholder: |-
+        FROM ubuntu-26
+        RUN apt-get update && apt-get install -y build-essential
+      required: true
+      show_when:
+        source: dockerfile
+      type: text
+  deploy:
+    type: ravion:machine-image
+    concurrency:
+      queue_overflow: oldest
+      queue_size: 1
+    inputs: []
+    infrastructure:
+      pools: << module.input.sandbox_pools >>
+    definition:
+      name: << module.input.image_name >>
+      build:
+        base: '<< module.input.source == "dockerfile" ? "" : module.input.base >>'
+        packages: '<< module.input.source == "dockerfile" ? [] : module.input.packages >>'
+        run: '<< module.input.source == "dockerfile" ? [] : module.input.run >>'
+        env: '<< module.input.source == "dockerfile" ? {} : module.input.env >>'
+        dockerfile: '<< module.input.source == "dockerfile" ? module.input.dockerfile : "" >>'
+  readme: |
+    # Machine Image
+
+    A sandbox machine image of your own. Write what the image holds, press Deploy, and name the image in a pipeline step.
+
+    ## What a deploy does
+
+    1. A host of each sandbox pool boots the base image and runs your packages and commands, or your Dockerfile.
+    2. The host keeps the result in the pool's own store. The image adds only what your build changed on top of the base.
+    3. The deploy succeeds once every pool holds the build. Steps that name the image boot it from then on.
+
+    A deploy on a pool with no running host starts one for the build.
+
+    ## Use the image
+
+    ```yaml
+    infrastructure:
+      image: ci
+    ```
+
+    A GitHub Actions job uses the runner label `image=ci`.
+
+    ## Change the image
+
+    Edit the packages, commands or Dockerfile and deploy again. Steps keep booting the last successful deploy while the new one builds.
+
+    ## Roll back
+
+    Roll back to an earlier deploy from its page. The rollback is a new deploy of that deploy's build, and builds nothing a pool still holds.
+
+    ## Dockerfile
+
+    `FROM` names `ubuntu-26` or `ubuntu-24`. `RUN`, `ENV`, `ARG`, `WORKDIR` and `SHELL` are built. `COPY` and `ADD` are refused, because the build has no build context. `ENTRYPOINT`, `CMD` and `EXPOSE` change nothing in a sandbox and are ignored.
