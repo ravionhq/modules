@@ -54,6 +54,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `security/`   | `kms`             | AWS KMS keys (symmetric or asymmetric: signing, encryption, MAC, key agreement) (includes the `rvn-aws-kms` module definition) | v1.0.0  |
 | `security/`   | `secret` | Random values generated into SSM Parameter Store or Secrets Manager without touching Terraform state (includes the `rvn-aws-secret` module definition) | v0.1.0 |
 | `security/`   | `secrets-manager` | AWS Secrets Manager secrets                                            | Planned |
+| `security/`   | `tailscale_acl`   | Tailnet policy file as code: adopts the live policy on the first run, applies a HuJSON policy whose tests Tailscale checks before accepting it, with an OAuth client from Secrets Manager or Parameter Store (includes organization-only `rvn-tailscale-acl` module definition) | Unreleased |
 | `stack/`      | `terraform`       | Ravion Terraform/OpenTofu stack workflows with git triggers and managed state (includes `rvn-stack` module definition) | v1.2.3  |
 | `storage/`    | `ebs`             | AWS EBS volumes                                                        | Planned |
 | `storage/`    | `efs`             | AWS EFS file systems with mount targets, client/mount-target security groups, and optional access point | v1.0.0  |
