@@ -9,12 +9,20 @@ Ravion module definition: `rvn-tailscale-acl`.
 
 ## Usage
 
-```hcl
-module "tailscale_policy" {
-  source = "github.com/ravionhq/modules//security/tailscale_acl"
+Run this directory as the root configuration, as the `rvn-tailscale-acl`
+module definition does. It cannot be called from another configuration with a
+`module` block, because OpenTofu and Terraform only allow the `import` block in
+the root.
 
-  policy = file("${path.module}/policy.hujson")
-}
+`versions.tf` declares an empty `cloud {}` block for Ravion-managed state. To
+run it elsewhere, configure that backend (or replace it with your own) before
+`tofu init`, then pass the policy as a variable:
+
+```sh
+export TAILSCALE_OAUTH_CLIENT_ID=...      # OAuth client with the policy_file scope
+export TAILSCALE_OAUTH_CLIENT_SECRET=...
+tofu init
+tofu plan -var "policy=$(cat policy.hujson)"
 ```
 
 The provider reads its credentials from the environment:
