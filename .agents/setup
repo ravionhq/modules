@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Orb setup: tools every orb for this repository needs.
+set -euo pipefail
+
+# Ravion CLI, installed to /usr/local/bin (on PATH). Auth comes from RAVION_API_KEY.
+if ! command -v ravion >/dev/null 2>&1; then
+  installer="$(mktemp)"
+  curl -fsSL https://github.com/ravionhq/cli/releases/latest/download/install.sh -o "$installer"
+  if [ -w /usr/local/bin ]; then sh "$installer"; else sudo sh "$installer"; fi
+  rm -f "$installer"
+fi
+ravion --version
