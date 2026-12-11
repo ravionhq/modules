@@ -9,7 +9,7 @@
 # port 8082 (without PROXY protocol).
 
 resource "aws_lb_target_group" "traffic" {
-  name        = "${local.target_group_name_prefix}-https"
+  name        = "${local.target_group_name_prefix}-https-ip"
   port        = local.router_ports.traffic
   protocol    = "TCP"
   vpc_id      = var.vpc_id
@@ -41,7 +41,7 @@ resource "aws_lb_target_group" "traffic" {
 }
 
 resource "aws_lb_target_group" "redirect" {
-  name        = "${local.target_group_name_prefix}-http"
+  name        = "${local.target_group_name_prefix}-http-ip"
   port        = local.router_ports.redirect
   protocol    = "TCP"
   vpc_id      = var.vpc_id

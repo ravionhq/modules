@@ -21,7 +21,7 @@ resource "aws_ecs_task_definition" "router" {
       name                   = "app-router"
       image                  = var.router_image
       essential              = true
-      readonlyRootFilesystem = true
+      readonlyRootFilesystem = !var.ecs_exec_enabled
       stopTimeout            = 60
       command = [
         "--listen", ":${local.router_ports.traffic}",

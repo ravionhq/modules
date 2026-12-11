@@ -224,8 +224,8 @@ run "target_groups_reach_the_router_ports" {
   }
 
   assert {
-    condition     = aws_lb_target_group.traffic.name == "apps-https" && aws_lb_target_group.redirect.name == "apps-http"
-    error_message = "Short names must be kept readable in the target group names"
+    condition     = aws_lb_target_group.traffic.name == "apps-https-ip" && aws_lb_target_group.redirect.name == "apps-http-ip"
+    error_message = "Short names must be kept readable in the IP target group names"
   }
 }
 
@@ -242,8 +242,8 @@ run "long_names_fit_the_target_group_name_limit" {
   }
 
   assert {
-    condition     = aws_lb_target_group.traffic.name != aws_lb_target_group.redirect.name && endswith(aws_lb_target_group.traffic.name, "-https") && endswith(aws_lb_target_group.redirect.name, "-http")
-    error_message = "A shortened name must still tell the two target groups apart"
+    condition     = aws_lb_target_group.traffic.name != aws_lb_target_group.redirect.name && endswith(aws_lb_target_group.traffic.name, "-https-ip") && endswith(aws_lb_target_group.redirect.name, "-http-ip")
+    error_message = "A shortened name must still tell the two IP target groups apart"
   }
 }
 
@@ -562,8 +562,8 @@ run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
   }
 
   assert {
-    condition     = aws_ecs_task_definition.router.runtime_platform[0].cpu_architecture == "ARM64"
-    error_message = "Router tasks must default to ARM64 (Graviton)"
+    condition     = aws_ecs_task_definition.router.runtime_platform[0].cpu_architecture == "ARM64" && jsondecode(aws_ecs_task_definition.router.container_definitions)[0].readonlyRootFilesystem == true
+    error_message = "Router tasks must default to ARM64 (Graviton) with a read-only root filesystem"
   }
 
   assert {
@@ -608,8 +608,8 @@ run "ecs_exec_adds_ssmmessages_policy_when_enabled" {
   }
 
   assert {
-    condition     = length(aws_iam_role_policy.router_ecs_exec) == 1 && aws_ecs_service.router.enable_execute_command == true
-    error_message = "Enabling ecs_exec_enabled must attach the ECS Exec inline policy and enable execute command on the service"
+    condition     = length(aws_iam_role_policy.router_ecs_exec) == 1 && aws_ecs_service.router.enable_execute_command == true && jsondecode(aws_ecs_task_definition.router.container_definitions)[0].readonlyRootFilesystem == false
+    error_message = "Enabling ecs_exec_enabled must attach the ECS Exec inline policy, enable execute command, and make the root filesystem writable"
   }
 }
 
