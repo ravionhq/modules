@@ -77,6 +77,13 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_security_group.router_tasks
+    values = {
+      id = "sg-0dddddddddddddddd"
+    }
+  }
+
+  override_resource {
     target = aws_lb_listener.tls
     values = {
       arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:listener/net/apps/1234567890123456/3333333333333333"
@@ -84,9 +91,38 @@ mock_provider "aws" {
   }
 
   override_resource {
-    target = aws_iam_instance_profile.router
+    target = aws_iam_role.router
     values = {
-      arn = "arn:aws:iam::123456789012:instance-profile/rvn-app-router-apps"
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+    }
+  }
+
+  override_resource {
+    target = aws_iam_role.router_execution
+    values = {
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-exec-apps"
+    }
+  }
+
+  override_resource {
+    target = aws_cloudwatch_log_group.router
+    values = {
+      arn = "arn:aws:logs:us-east-2:123456789012:log-group:/ecs/apps-router"
+    }
+  }
+
+  override_resource {
+    target = aws_ecs_cluster.router
+    values = {
+      id  = "arn:aws:ecs:us-east-2:123456789012:cluster/apps-router"
+      arn = "arn:aws:ecs:us-east-2:123456789012:cluster/apps-router"
+    }
+  }
+
+  override_resource {
+    target = aws_ecs_task_definition.router
+    values = {
+      arn = "arn:aws:ecs:us-east-2:123456789012:task-definition/apps-router:1"
     }
   }
 }
@@ -154,13 +190,13 @@ run "target_groups_reach_the_router_ports" {
   command = plan
 
   assert {
-    condition     = aws_lb_target_group.traffic.port == 8080 && aws_lb_target_group.traffic.protocol == "TCP" && aws_lb_target_group.traffic.target_type == "instance"
-    error_message = "Decrypted traffic must reach the router instance on TCP 8080"
+    condition     = aws_lb_target_group.traffic.port == 8080 && aws_lb_target_group.traffic.protocol == "TCP" && aws_lb_target_group.traffic.target_type == "ip"
+    error_message = "Decrypted traffic must reach the Fargate router tasks on TCP 8080 with IP targets"
   }
 
   assert {
-    condition     = aws_lb_target_group.redirect.port == 8081 && aws_lb_target_group.redirect.protocol == "TCP" && aws_lb_target_group.redirect.target_type == "instance"
-    error_message = "Plain HTTP must reach the router instance on TCP 8081"
+    condition     = aws_lb_target_group.redirect.port == 8081 && aws_lb_target_group.redirect.protocol == "TCP" && aws_lb_target_group.redirect.target_type == "ip"
+    error_message = "Plain HTTP must reach the Fargate router tasks on TCP 8081 with IP targets"
   }
 
   assert {
@@ -172,8 +208,13 @@ run "target_groups_reach_the_router_ports" {
   }
 
   assert {
-    condition     = aws_lb_target_group.traffic.preserve_client_ip == "true" && aws_lb_target_group.redirect.preserve_client_ip == "true"
-    error_message = "The router must see the client's address"
+    condition     = aws_lb_target_group.traffic.preserve_client_ip == "false" && aws_lb_target_group.redirect.preserve_client_ip == "false"
+    error_message = "Client IP preservation must be disabled so NLB SG referencing stays intact on IP targets"
+  }
+
+  assert {
+    condition     = aws_lb_target_group.traffic.proxy_protocol_v2 == true && aws_lb_target_group.redirect.proxy_protocol_v2 == true
+    error_message = "Both target groups must enable PROXY protocol v2 so the router sees the real client IP"
   }
 
   assert {
@@ -181,17 +222,17 @@ run "target_groups_reach_the_router_ports" {
       for target_group in [aws_lb_target_group.traffic, aws_lb_target_group.redirect] :
       target_group.tags["ravion:app-router"] == "minst_test"
     ])
-    error_message = "Ravion registers the router only in target groups tagged ravion:app-router with the cluster's id"
+    error_message = "Both target groups must be tagged ravion:app-router with the cluster's id"
   }
 
   assert {
     condition     = aws_lb_target_group.traffic.deregistration_delay == "30" && aws_lb_target_group.redirect.deregistration_delay == "30"
-    error_message = "A router Ravion replaces must be drained for the 30 seconds Ravion waits before terminating it"
+    error_message = "Target groups must use a 30 second deregistration delay to match router draining"
   }
 
   assert {
-    condition     = aws_lb_target_group.traffic.name == "apps-https" && aws_lb_target_group.redirect.name == "apps-http"
-    error_message = "Short names must be kept readable in the target group names"
+    condition     = aws_lb_target_group.traffic.name == "apps-https-ip" && aws_lb_target_group.redirect.name == "apps-http-ip"
+    error_message = "Short names must be kept readable in the IP target group names"
   }
 }
 
@@ -208,8 +249,8 @@ run "long_names_fit_the_target_group_name_limit" {
   }
 
   assert {
-    condition     = aws_lb_target_group.traffic.name != aws_lb_target_group.redirect.name && endswith(aws_lb_target_group.traffic.name, "-https") && endswith(aws_lb_target_group.redirect.name, "-http")
-    error_message = "A shortened name must still tell the two target groups apart"
+    condition     = aws_lb_target_group.traffic.name != aws_lb_target_group.redirect.name && endswith(aws_lb_target_group.traffic.name, "-https-ip") && endswith(aws_lb_target_group.redirect.name, "-http-ip")
+    error_message = "A shortened name must still tell the two IP target groups apart"
   }
 }
 
@@ -489,13 +530,13 @@ run "router_may_publish_metrics_in_its_namespace_only" {
   command = plan
 
   assert {
-    condition     = aws_iam_instance_profile.router.role == aws_iam_role.router.name && aws_iam_instance_profile.router.name == aws_iam_role.router.name && aws_iam_role.router.name == "rvn-app-router-apps" && aws_iam_role.router.path == "/"
-    error_message = "The router's instance profile must hold its role under the same name, with no path, so the role follows from the profile name"
+    condition     = aws_iam_role.router.name == "rvn-app-router-apps" && aws_iam_role.router.path == "/"
+    error_message = "The router task role must be named rvn-app-router-<name> with no path"
   }
 
   assert {
-    condition     = jsondecode(aws_iam_role.router.assume_role_policy).Statement[0].Principal.Service == "ec2.amazonaws.com"
-    error_message = "Only EC2 may assume the router's role"
+    condition     = jsondecode(aws_iam_role.router.assume_role_policy).Statement[0].Principal.Service == "ecs-tasks.amazonaws.com"
+    error_message = "Only ECS tasks may assume the router's task role"
   }
 
   assert {
@@ -512,32 +553,80 @@ run "router_may_publish_metrics_in_its_namespace_only" {
     condition     = one(jsondecode(aws_iam_role_policy.router_metrics.policy).Statement).Condition == { StringEquals = { "cloudwatch:namespace" = "Ravion/AppRouter" } }
     error_message = "The router must publish metrics only in the Ravion/AppRouter namespace"
   }
+
+  assert {
+    condition     = length(aws_iam_role_policy.router_ecs_exec) == 0
+    error_message = "ECS Exec must be disabled by default"
+  }
 }
 
-run "session_manager_access_adds_the_session_manager_core_policy" {
+run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
   command = plan
 
   assert {
-    condition     = length(aws_iam_role_policy_attachment.router_ssm) == 1 && aws_iam_role_policy_attachment.router_ssm[0].role == aws_iam_role.router.name
-    error_message = "Session Manager access must be on by default"
+    condition     = aws_ecs_task_definition.router.network_mode == "awsvpc" && aws_ecs_task_definition.router.cpu == "256" && aws_ecs_task_definition.router.memory == "512"
+    error_message = "Router task definition must default to Fargate awsvpc 256 CPU / 512 MiB"
   }
 
   assert {
-    condition     = aws_iam_role_policy_attachment.router_ssm[0].policy_arn == "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-    error_message = "Session Manager access must attach the Session Manager core policy and no other managed policy"
+    condition     = aws_ecs_task_definition.router.runtime_platform[0].cpu_architecture == "ARM64" && jsondecode(aws_ecs_task_definition.router.container_definitions)[0].readonlyRootFilesystem == true
+    error_message = "Router tasks must default to ARM64 (Graviton) with a read-only root filesystem"
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.desired_count == 2 && aws_ecs_service.router.deployment_minimum_healthy_percent == 100 && aws_ecs_service.router.deployment_maximum_percent == 200
+    error_message = "Router service must default to 2 tasks for HA with zero-downtime rolling deployments"
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.deployment_circuit_breaker[0].enable == true && aws_ecs_service.router.deployment_circuit_breaker[0].rollback == true
+    error_message = "Router service must enable the deployment circuit breaker with automatic rollback"
+  }
+
+  assert {
+    condition     = length(aws_ecs_service.router.load_balancer) == 2
+    error_message = "Router service must register with both HTTPS traffic and HTTP redirect target groups"
+  }
+
+  assert {
+    condition     = aws_appautoscaling_target.router.min_capacity == 2 && aws_appautoscaling_target.router.max_capacity == 10
+    error_message = "Application Auto Scaling must default to 2..10 tasks"
+  }
+
+  assert {
+    condition     = aws_appautoscaling_target.router.tags["ravion:app-router"] == var.module_instance_id && aws_ecs_service.router.tags["ravion:app-router"] == var.module_instance_id
+    error_message = "The router service and scaling target must identify their App Cluster for start and stop."
   }
 }
 
-run "session_manager_off_leaves_the_metrics_permission_only" {
+run "sandbox_host_security_group_gets_ingress_rule_when_provided" {
   command = plan
 
   variables {
-    ssm_enabled = false
+    sandbox_host_security_group_id = "sg-0cccccccccccccccc"
   }
 
   assert {
-    condition     = length(aws_iam_role_policy_attachment.router_ssm) == 0 && aws_iam_role_policy.router_metrics.role == aws_iam_role.router.id
-    error_message = "Turning Session Manager off must attach no managed policy and keep the metrics permission"
+    condition     = length(aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router) == 1 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].security_group_id == "sg-0cccccccccccccccc" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].referenced_security_group_id == "sg-0dddddddddddddddd" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].from_port == 20000 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].to_port == 20999
+    error_message = "Providing sandbox_host_security_group_id must admit the router security group on TCP 20000-20999"
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.network_configuration[0].security_groups == toset(["sg-0bbbbbbbbbbbbbbbb", "sg-0dddddddddddddddd"])
+    error_message = "Tasks need the router group and a separate host access group so the legacy EC2 rule can be removed independently"
+  }
+}
+
+run "ecs_exec_adds_ssmmessages_policy_when_enabled" {
+  command = plan
+
+  variables {
+    ecs_exec_enabled = true
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.router_ecs_exec) == 1 && aws_ecs_service.router.enable_execute_command == true && jsondecode(aws_ecs_task_definition.router.container_definitions)[0].readonlyRootFilesystem == false
+    error_message = "Enabling ecs_exec_enabled must attach the ECS Exec inline policy, enable execute command, and make the root filesystem writable"
   }
 }
 
@@ -551,7 +640,7 @@ run "outputs_feed_the_apps_block" {
 
   assert {
     condition     = output.router_subnet_ids == tolist(["subnet-1a", "subnet-1b"])
-    error_message = "router_subnet_ids must be the subnets the router may run in"
+    error_message = "router_subnet_ids must be the subnets the router runs in"
   }
 
   assert {
@@ -560,8 +649,13 @@ run "outputs_feed_the_apps_block" {
   }
 
   assert {
-    condition     = output.router_instance_profile_name == "rvn-app-router-apps"
-    error_message = "router_instance_profile_name must name the router's instance profile"
+    condition     = output.router_role_arn == "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+    error_message = "router_role_arn must be the ARN of the router's ECS task role"
+  }
+
+  assert {
+    condition     = output.router_ecs_cluster_arn == "arn:aws:ecs:us-east-2:123456789012:cluster/apps-router" && output.router_ecs_cluster_name == "apps-router" && output.router_ecs_service_name == "apps-router"
+    error_message = "ECS outputs must name the router's ECS cluster and service"
   }
 
   assert {

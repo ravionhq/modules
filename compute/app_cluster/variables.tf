@@ -132,11 +132,22 @@ variable "public_subnet_ids" {
 
 variable "router_subnet_ids" {
   type        = list(string)
-  description = "Subnets Ravion may launch the router instance in. Use private subnets with a NAT gateway: the router needs outbound HTTPS. Each must be in an Availability Zone that one of public_subnet_ids covers, because the load balancer reaches targets only in its own zones."
+  description = "Private subnets the ECS Fargate router service runs in. Use private subnets with a NAT gateway across at least two Availability Zones covered by public_subnet_ids."
 
   validation {
     condition     = length(var.router_subnet_ids) >= 1 && alltrue([for subnet in var.router_subnet_ids : can(regex("^subnet-", subnet))])
     error_message = "The router_subnet_ids must hold at least one subnet ID starting with 'subnet-'."
+  }
+}
+
+variable "sandbox_host_security_group_id" {
+  type        = string
+  description = "Security group ID of the execution environment's sandbox hosts. When set (injected as TF_VAR_sandbox_host_security_group_id inside a Ravion stack run), this module adds the ingress rule allowing the router security group to reach TCP 20000-20999 on the hosts."
+  default     = null
+
+  validation {
+    condition     = var.sandbox_host_security_group_id == null || var.sandbox_host_security_group_id == "" || can(regex("^sg-[0-9a-f]+$", var.sandbox_host_security_group_id))
+    error_message = "The sandbox_host_security_group_id must be a valid AWS security group ID starting with 'sg-'."
   }
 }
 
@@ -163,13 +174,108 @@ variable "ssl_policy" {
 }
 
 ################################################################################
-# Router
+# Router (ECS Fargate)
 ################################################################################
 
-variable "ssm_enabled" {
+variable "router_image" {
+  type        = string
+  description = "Container image URI for the App Cluster router running on ECS Fargate."
+  default     = "public.ecr.aws/ravion/app-router:latest"
+
+  validation {
+    condition     = length(trimspace(var.router_image)) > 0
+    error_message = "The router_image must not be empty."
+  }
+}
+
+variable "router_cpu" {
+  type        = number
+  description = "CPU units allocated to each ECS Fargate router task (256 = 0.25 vCPU, 512 = 0.5 vCPU, 1024 = 1 vCPU, 2048 = 2 vCPU, 4096 = 4 vCPU)."
+  default     = 256
+
+  validation {
+    condition     = contains([256, 512, 1024, 2048, 4096], var.router_cpu)
+    error_message = "The router_cpu must be a valid Fargate CPU size: 256, 512, 1024, 2048, or 4096."
+  }
+}
+
+variable "router_memory" {
+  type        = number
+  description = "Memory in MiB allocated to each ECS Fargate router task. Must be a valid Fargate memory size for router_cpu."
+  default     = 512
+
+  validation {
+    condition = (
+      (var.router_cpu == 256 && contains([512, 1024, 2048], var.router_memory)) ||
+      (var.router_cpu == 512 && var.router_memory >= 1024 && var.router_memory <= 4096 && var.router_memory % 1024 == 0) ||
+      (var.router_cpu == 1024 && var.router_memory >= 2048 && var.router_memory <= 8192 && var.router_memory % 1024 == 0) ||
+      (var.router_cpu == 2048 && var.router_memory >= 4096 && var.router_memory <= 16384 && var.router_memory % 1024 == 0) ||
+      (var.router_cpu == 4096 && var.router_memory >= 8192 && var.router_memory <= 30720 && var.router_memory % 1024 == 0)
+    )
+    error_message = "The router_memory must be a valid AWS Fargate memory size (MiB) for the chosen router_cpu."
+  }
+}
+
+variable "router_architecture" {
+  type        = string
+  description = "CPU architecture for ECS Fargate router tasks: ARM64 (Graviton, recommended) or X86_64."
+  default     = "ARM64"
+
+  validation {
+    condition     = contains(["ARM64", "X86_64"], var.router_architecture)
+    error_message = "The router_architecture must be ARM64 or X86_64."
+  }
+}
+
+variable "router_min_tasks" {
+  type        = number
+  description = "Minimum number of router tasks kept running for high availability. Use at least 2 across multiple Availability Zones for zero-downtime resilience."
+  default     = 2
+
+  validation {
+    condition     = var.router_min_tasks >= 1 && floor(var.router_min_tasks) == var.router_min_tasks
+    error_message = "The router_min_tasks must be a whole number of at least 1."
+  }
+}
+
+variable "router_max_tasks" {
+  type        = number
+  description = "Maximum number of router tasks ECS Application Auto Scaling may scale out to."
+  default     = 10
+
+  validation {
+    condition     = var.router_max_tasks >= var.router_min_tasks && floor(var.router_max_tasks) == var.router_max_tasks
+    error_message = "The router_max_tasks must be a whole number greater than or equal to router_min_tasks."
+  }
+}
+
+variable "router_use_spot" {
   type        = bool
-  description = "Add AWS Systems Manager Session Manager access to the router's IAM role, for operator shell access. When false the role holds only the permission to publish the router's metrics."
-  default     = true
+  description = "Run additional router tasks beyond a base of 1 on-demand task on Fargate Spot to reduce cost."
+  default     = false
+}
+
+variable "router_log_retention_days" {
+  type        = number
+  description = "Days to retain router container logs in CloudWatch Logs. Set to 0 to never expire."
+  default     = 30
+
+  validation {
+    condition     = contains([0, 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, 3653], var.router_log_retention_days)
+    error_message = "The router_log_retention_days must be 0 or a valid CloudWatch Logs retention period."
+  }
+}
+
+variable "router_log_kms_key_id" {
+  type        = string
+  description = "Optional KMS key ARN to encrypt the router's CloudWatch log group."
+  default     = null
+}
+
+variable "ecs_exec_enabled" {
+  type        = bool
+  description = "Enable Amazon ECS Exec on router tasks for operator debugging."
+  default     = false
 }
 
 ################################################################################
