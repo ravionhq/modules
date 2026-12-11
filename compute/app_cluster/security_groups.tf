@@ -59,17 +59,16 @@ resource "aws_vpc_security_group_egress_rule" "load_balancer" {
 ################################################################################
 # Router Security Group
 #
-# Ravion launches the router instance in this group. In, only the load
-# balancer reaches the router, on the router's three ports; no CIDR does. Out,
-# the router reaches HTTPS (the Ravion API, AWS APIs) and, inside the VPC, the
-# app port range the sandbox hosts serve the apps on, so a router cannot be
-# turned against anything else in the network.
+# ECS Fargate router tasks run in this group. In, only the load balancer
+# reaches the router, on the router's three ports; no CIDR does. Out, the
+# router reaches HTTPS (the Ravion API, AWS APIs, container registry) and,
+# inside the VPC, the app port range the sandbox hosts serve the apps on, so a
+# router cannot be turned against anything else in the network.
 #
-# The hosts are the execution environment's, in its security group. While the
-# router runs, Ravion adds the rule there that admits this group on the app
-# port range, and removes it when the router stops, before a destroy of this
-# stack: no rule outside the stack ever names the router's group when
-# Terraform deletes it.
+# When sandbox_host_security_group_id is supplied (injected inside a Ravion
+# stack run from the execution environment), this module also manages the
+# ingress rule on the hosts' security group that admits this group on the app
+# port range, so Terraform creates and tears it down in dependency order.
 ################################################################################
 
 resource "aws_security_group" "router" {
@@ -131,5 +130,20 @@ resource "aws_vpc_security_group_egress_rule" "router_to_sandbox_hosts" {
 
   tags = merge(local.tags, {
     Name = "${local.router_name}-egress-apps"
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "sandbox_hosts_from_router" {
+  count = var.sandbox_host_security_group_id != null && var.sandbox_host_security_group_id != "" ? 1 : 0
+
+  security_group_id            = var.sandbox_host_security_group_id
+  description                  = "ravion app router ${var.module_instance_id}"
+  ip_protocol                  = "tcp"
+  from_port                    = local.app_port_range.from
+  to_port                      = local.app_port_range.to
+  referenced_security_group_id = aws_security_group.router.id
+
+  tags = merge(local.tags, {
+    Name = "${local.router_name}-to-hosts"
   })
 }
