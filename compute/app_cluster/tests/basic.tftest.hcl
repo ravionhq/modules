@@ -592,6 +592,11 @@ run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
     condition     = aws_appautoscaling_target.router.min_capacity == 2 && aws_appautoscaling_target.router.max_capacity == 10
     error_message = "Application Auto Scaling must default to 2..10 tasks"
   }
+
+  assert {
+    condition     = aws_appautoscaling_target.router.tags["ravion:app-router"] == var.module_instance_id && aws_ecs_service.router.tags["ravion:app-router"] == var.module_instance_id
+    error_message = "The router service and scaling target must identify their App Cluster for start and stop."
+  }
 }
 
 run "sandbox_host_security_group_gets_ingress_rule_when_provided" {

@@ -878,6 +878,10 @@ module:
 
     The router's ECS task role allows it to publish its metrics to CloudWatch in the `Ravion/AppRouter` namespace only, and serves as the IAM identity verified by Ravion via STS `GetCallerIdentity` when tasks enroll.
 
+    ## Starting and stopping the router
+
+    **Stop router** on the Apps tab suspends auto scaling and reduces the ECS service to zero tasks. Apps become unreachable but keep running until they go idle. The load balancer remains provisioned and billable. **Start router** restores the configured minimum task count and resumes auto scaling. These controls require the updated AWS deployment role.
+
     ## Destroying the cluster
 
     Delete the cluster's apps first: Ravion refuses to destroy a cluster that has apps. Terraform then removes the ECS service, host ingress rule, load balancer, target groups and security groups in dependency order. The execution environment and its sandbox pool stay.

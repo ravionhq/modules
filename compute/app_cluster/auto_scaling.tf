@@ -9,7 +9,13 @@ resource "aws_appautoscaling_target" "router" {
   scalable_dimension = "ecs:service:DesiredCount"
   service_namespace  = "ecs"
 
-  tags = local.tags
+  tags = merge(local.tags, {
+    (local.router_tag_key) = var.module_instance_id
+  })
+
+  lifecycle {
+    ignore_changes = [suspended_state]
+  }
 }
 
 resource "aws_appautoscaling_policy" "router_cpu" {

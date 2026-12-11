@@ -50,6 +50,10 @@ module "app_cluster" {
 }
 ```
 
+## Starting and stopping the router
+
+Use the Apps tab or `ravion app stop-router <moduleInstanceId>` to suspend automatic scaling and reduce the ECS service to zero tasks. Apps become unreachable, but their sandboxes keep running until they go idle. The load balancer remains provisioned and billable. Use `ravion app start-router <moduleInstanceId>` to restore the configured minimum and resume scaling. Terraform manages the scaling limits, not the runtime suspension or desired count.
+
 ## Security groups
 
 | Group | Inbound | Outbound |
