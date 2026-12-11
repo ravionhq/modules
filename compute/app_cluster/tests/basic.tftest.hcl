@@ -77,6 +77,13 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_security_group.router_tasks
+    values = {
+      id = "sg-0dddddddddddddddd"
+    }
+  }
+
+  override_resource {
     target = aws_lb_listener.tls
     values = {
       arn = "arn:aws:elasticloadbalancing:us-east-2:123456789012:listener/net/apps/1234567890123456/3333333333333333"
@@ -595,8 +602,13 @@ run "sandbox_host_security_group_gets_ingress_rule_when_provided" {
   }
 
   assert {
-    condition     = length(aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router) == 1 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].security_group_id == "sg-0cccccccccccccccc" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].referenced_security_group_id == "sg-0bbbbbbbbbbbbbbbb" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].from_port == 20000 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].to_port == 20999
+    condition     = length(aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router) == 1 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].security_group_id == "sg-0cccccccccccccccc" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].referenced_security_group_id == "sg-0dddddddddddddddd" && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].from_port == 20000 && aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router[0].to_port == 20999
     error_message = "Providing sandbox_host_security_group_id must admit the router security group on TCP 20000-20999"
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.network_configuration[0].security_groups == toset(["sg-0bbbbbbbbbbbbbbbb", "sg-0dddddddddddddddd"])
+    error_message = "Tasks need the router group and a separate host access group so the legacy EC2 rule can be removed independently"
   }
 }
 
