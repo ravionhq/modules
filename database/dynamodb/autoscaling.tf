@@ -75,9 +75,16 @@ resource "aws_appautoscaling_target" "gsi" {
 
   service_namespace  = "dynamodb"
   scalable_dimension = endswith(each.key, "/read") ? "dynamodb:index:ReadCapacityUnits" : "dynamodb:index:WriteCapacityUnits"
-  resource_id        = "table/${aws_dynamodb_table.this.name}/index/${each.value.index_name}"
+  resource_id        = "table/${aws_dynamodb_table.this.name}/index/${aws_dynamodb_global_secondary_index.this[each.value.index_name].index_name}"
   min_capacity       = each.value.min_capacity
   max_capacity       = each.value.max_capacity
+
+  lifecycle {
+    precondition {
+      condition     = contains(keys(local.global_secondary_indexes), each.value.index_name)
+      error_message = "autoscaling_indexes key \"${each.value.index_name}\" does not match the name of any global secondary index."
+    }
+  }
 }
 
 resource "aws_appautoscaling_policy" "gsi" {
