@@ -104,7 +104,7 @@ resource "aws_ecs_service" "router" {
 
   network_configuration {
     subnets          = var.router_subnet_ids
-    security_groups  = [aws_security_group.router.id]
+    security_groups  = concat([aws_security_group.router.id], aws_security_group.router_tasks[*].id)
     assign_public_ip = false
   }
 
@@ -133,5 +133,6 @@ resource "aws_ecs_service" "router" {
     aws_ecs_cluster_capacity_providers.router,
     aws_lb_listener.tls,
     aws_lb_listener.http,
+    aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router,
   ]
 }

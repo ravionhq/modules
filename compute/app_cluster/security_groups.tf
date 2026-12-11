@@ -67,7 +67,7 @@ resource "aws_vpc_security_group_egress_rule" "load_balancer" {
 #
 # When sandbox_host_security_group_id is supplied (injected inside a Ravion
 # stack run from the execution environment), this module also manages the
-# ingress rule on the hosts' security group that admits this group on the app
+# ingress rule on the hosts' security group that admits the task group on the app
 # port range, so Terraform creates and tears it down in dependency order.
 ################################################################################
 
@@ -133,15 +133,27 @@ resource "aws_vpc_security_group_egress_rule" "router_to_sandbox_hosts" {
   })
 }
 
-resource "aws_vpc_security_group_ingress_rule" "sandbox_hosts_from_router" {
+resource "aws_security_group" "router_tasks" {
   count = var.sandbox_host_security_group_id != null && var.sandbox_host_security_group_id != "" ? 1 : 0
+
+  name        = "${local.router_name}-tasks"
+  description = "App Cluster ECS task identity for sandbox host access"
+  vpc_id      = var.vpc_id
+
+  tags = merge(local.tags, {
+    Name = "${local.router_name}-tasks"
+  })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "sandbox_hosts_from_router" {
+  count = length(aws_security_group.router_tasks)
 
   security_group_id            = var.sandbox_host_security_group_id
   description                  = "ravion app router ${var.module_instance_id}"
   ip_protocol                  = "tcp"
   from_port                    = local.app_port_range.from
   to_port                      = local.app_port_range.to
-  referenced_security_group_id = aws_security_group.router.id
+  referenced_security_group_id = aws_security_group.router_tasks[count.index].id
 
   tags = merge(local.tags, {
     Name = "${local.router_name}-to-hosts"

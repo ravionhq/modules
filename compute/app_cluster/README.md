@@ -18,7 +18,7 @@ The apps run in sandboxes on the sandbox pool of an existing execution environme
 | CloudWatch Log Group | `/ecs/<name>-router` for router container logs |
 | Wildcard certificate and DNS record | `*.<name>.<apex>` on Ravion's managed apex, issued through `ravion_aws_acm_certificate` and pointed at the load balancer |
 | Custom domain certificate and domains | One certificate for every entry of `domains`, attached to the TLS listener beside the wildcard certificate, and one `ravion_domain` per entry pointed at the load balancer |
-| Security groups & host ingress rule | One group for the load balancer, one for the router, and (when `sandbox_host_security_group_id` is set) the ingress rule admitting the router group to TCP 20000-20999 on the execution environment's sandbox hosts |
+| Security groups & host ingress rule | One group for the load balancer, one for the router, and (when `sandbox_host_security_group_id` is set) a task-only group admitted to TCP 20000-20999 on sandbox hosts |
 | Router IAM task & execution roles | Task role (`rvn-app-router-<name>`) scoped to `cloudwatch:PutMetricData` in `Ravion/AppRouter` (and verified via STS `GetCallerIdentity` at enrollment); execution role (`rvn-app-router-exec-<name>`) for CloudWatch Logs and private ECR pulls |
 | Secrets role | Always created, named `rvn-ci-app-secrets-<module instance id>` under `/rvn-ci/`. Only the execution environment's sandbox hosts (`rvn-sandbox-host-<execution environment id>`) may assume it |
 
@@ -56,6 +56,9 @@ module "app_cluster" {
 | --- | --- | --- |
 | Load balancer | TCP 443 and 80 from `ingress_cidr_blocks` | TCP 8080, 8081 and 8082 to the router's group |
 | Router | TCP 8080, 8081 and 8082 from the load balancer's group | TCP 443 to any address; TCP 20000-20999 to each IPv4 range of the VPC |
+| Task identity (when host ingress is managed) | None | None |
+
+The task identity group gives ECS its own rule on the sandbox hosts. During an upgrade, Terraform can create that rule before Ravion retires the EC2 router and removes its legacy rule. The router group still controls task ingress and egress.
 
 Because the IP target groups disable `preserve_client_ip` and enable HAProxy PROXY protocol v2, the router's security group remains strictly locked to the load balancer's security group while still seeing the real client IP for `X-Forwarded-For`.
 
