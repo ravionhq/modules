@@ -62,8 +62,15 @@ locals {
   # most 5 values in a single rule condition, so the host headers are split into
   # chunks of <=5 — one aws_lb_listener_rule per chunk (see below), each with its
   # own derived priority. (chunklist([], 5) == [], handled by the rule's guard.)
-  ravion_host_headers       = local.effective_domains
-  ravion_host_header_chunks = chunklist(local.ravion_host_headers, 5)
+  # When Gateway API routing is active, custom domains route to the Gateway ALB;
+  # legacy Terraform ALB rules stay only for wildcard-covered hostnames while
+  # the cluster wildcard still points at the Terraform ALB.
+  ravion_host_headers        = local.effective_domains
+  ravion_legacy_host_headers = local.gateway_alb_ready ? (local.wildcard_needs_legacy_alb ? local.wildcard_covered : []) : local.ravion_host_headers
+  ravion_host_header_chunks  = chunklist(local.ravion_legacy_host_headers, 5)
+
+  custom_domain_target_dns_name = local.gateway_alb_ready ? var.gateway_alb_dns_name : var.cluster_alb_dns_name
+  custom_domain_target_zone_id  = local.gateway_alb_ready ? var.gateway_alb_zone_id : var.cluster_alb_zone_id
 
   # Base listener-rule priority. When ravion_listener_rule_priority is 0 (the
   # default) it is derived from sha256(name) using 12 hex chars (~48 bits) so the
@@ -106,7 +113,11 @@ resource "ravion_aws_acm_certificate" "svc" {
   module_instance_id = var.module_instance_id
   aws_account_id     = var.ravion_aws_account_id
   aws_region         = coalesce(var.ravion_aws_region, local.region)
-  target_arn         = var.cluster_https_listener_arn
+  # When Gateway API routing is active, AWS Load Balancer Controller
+  # auto-discovers matching ACM certificates from HTTPRoute hostnames, so
+  # target_arn is omitted. Before the Gateway ALB is ready, keep attaching to
+  # the Terraform ALB HTTPS listener so custom domains keep serving TLS.
+  target_arn = local.gateway_alb_ready ? null : var.cluster_https_listener_arn
 
   lifecycle {
     precondition {
@@ -118,7 +129,7 @@ resource "ravion_aws_acm_certificate" "svc" {
       error_message = "ravion_aws_account_id is required when the domains list includes a custom (non-wildcard) domain."
     }
     precondition {
-      condition     = length(local.custom_domains) == 0 || (var.cluster_https_listener_arn != null && var.cluster_https_listener_arn != "")
+      condition     = local.gateway_alb_ready || length(local.custom_domains) == 0 || (var.cluster_https_listener_arn != null && var.cluster_https_listener_arn != "")
       error_message = "cluster_https_listener_arn is required when the domains list includes a custom (non-wildcard) domain."
     }
     precondition {
@@ -133,21 +144,23 @@ resource "ravion_aws_acm_certificate" "svc" {
 }
 
 # Routing records the customer must add for each custom domain (one per FQDN).
+# Points at the Gateway-managed ALB once Gateway API routing is ready, otherwise
+# at the Terraform-owned cluster ALB.
 resource "ravion_domain" "custom" {
   for_each = toset(local.custom_domains)
 
   name               = each.value
   module_instance_id = var.module_instance_id
-  target_dns_name    = var.cluster_alb_dns_name
-  target_zone_id     = var.cluster_alb_zone_id
+  target_dns_name    = local.custom_domain_target_dns_name
+  target_zone_id     = local.custom_domain_target_zone_id
 
   lifecycle {
     # Mirror of the sibling cert's cluster_https_listener_arn guard: without a
     # routing target the API happily creates a domain row that never resolves —
     # a silent production failure instead of a plan-time message.
     precondition {
-      condition     = var.cluster_alb_dns_name != null && var.cluster_alb_dns_name != "" && var.cluster_alb_zone_id != null && var.cluster_alb_zone_id != ""
-      error_message = "cluster_alb_dns_name and cluster_alb_zone_id are required when the domains list includes a custom (non-wildcard) domain — they are the routing target its CNAME points at."
+      condition     = local.custom_domain_target_dns_name != null && local.custom_domain_target_dns_name != "" && local.custom_domain_target_zone_id != null && local.custom_domain_target_zone_id != ""
+      error_message = "cluster_alb_dns_name and cluster_alb_zone_id (or gateway_alb_dns_name and gateway_alb_zone_id when Gateway API is enabled) are required when the domains list includes a custom (non-wildcard) domain — they are the routing target its CNAME points at."
     }
     precondition {
       condition     = var.module_instance_id != null && var.module_instance_id != ""
@@ -160,7 +173,7 @@ resource "ravion_domain" "custom" {
 # quota), together routing all of this service's hostnames to its target group.
 # Each chunk gets its own priority (base + chunk index).
 resource "aws_lb_listener_rule" "ravion" {
-  for_each = local.ravion_managed && length(local.ravion_host_headers) > 0 ? {
+  for_each = local.enable_load_balancer && local.ravion_managed && length(local.ravion_legacy_host_headers) > 0 ? {
     for idx, chunk in local.ravion_host_header_chunks : idx => chunk
   } : {}
 

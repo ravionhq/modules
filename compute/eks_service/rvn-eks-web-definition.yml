@@ -4,8 +4,8 @@ definition:
   name: EKS Web Service
   description: Web server on EKS for running any HTTP application on your Kubernetes cluster behind a shared load balancer, with no Kubernetes manifests or Helm charts to write.
 release:
-  version: 2.0.0
-  description: Size the Spot burst pool for demand beyond the On-Demand baseline. Prometheus triggers no longer count the baseline pods' capacity as Spot demand, so the pool stops running extra Spot pods for work the baseline already serves. When upgrading, remove any baseline subtraction your queries already do, and add subtractBaseline false to triggers that measure a backlog of waiting work.
+  version: 2.1.0
+  description: Add blue/green, canary, and linear deployment strategies powered by Argo Rollouts and Kubernetes Gateway API.
 module:
   inputs:
     - id: section_cluster
@@ -97,6 +97,80 @@ module:
           collapsible: true
           required: false
           default: <<ref.stack.output.private_alb_zone_id>>
+        - id: gateway_api_enabled
+          label: Kubernetes Gateway API
+          type: boolean
+          description: True when EKS Add-ons manages shared ALB Gateways for HTTPRoute traffic splitting.
+          collapsible: true
+          default: << ref.stack.output.gateway_api_enabled || false >>
+        - id: argo_rollouts_enabled
+          label: Argo Rollouts
+          type: boolean
+          description: True when EKS Add-ons has Argo Rollouts installed for progressive delivery.
+          collapsible: true
+          default: << ref.stack.output.argo_rollouts_enabled || false >>
+        - id: gateway_namespace
+          label: Gateway namespace
+          type: string
+          collapsible: true
+          placeholder: eks-gateway
+          required: false
+          default: << ref.stack.output.gateway_namespace >>
+        - id: public_gateway_name
+          label: Public Gateway name
+          type: string
+          collapsible: true
+          placeholder: public-alb
+          required: false
+          default: << ref.stack.output.public_gateway_name >>
+        - id: private_gateway_name
+          label: Private Gateway name
+          type: string
+          collapsible: true
+          placeholder: private-alb
+          required: false
+          default: << ref.stack.output.private_gateway_name >>
+        - id: public_gateway_alb_dns_name
+          label: Public Gateway ALB DNS name
+          type: string
+          collapsible: true
+          required: false
+          default: << ref.stack.output.public_gateway_alb_dns_name >>
+        - id: public_gateway_alb_zone_id
+          label: Public Gateway ALB hosted zone ID
+          type: string
+          collapsible: true
+          required: false
+          default: << ref.stack.output.public_gateway_alb_zone_id >>
+        - id: private_gateway_alb_dns_name
+          label: Private Gateway ALB DNS name
+          type: string
+          collapsible: true
+          required: false
+          default: << ref.stack.output.private_gateway_alb_dns_name >>
+        - id: private_gateway_alb_zone_id
+          label: Private Gateway ALB hosted zone ID
+          type: string
+          collapsible: true
+          required: false
+          default: << ref.stack.output.private_gateway_alb_zone_id >>
+        - id: public_gateway_subnet_ids
+          label: Public Gateway subnet IDs
+          type: string_array
+          collapsible: true
+          required: false
+          default: << ref.stack.output.public_gateway_subnet_ids || [] >>
+        - id: private_gateway_subnet_ids
+          label: Private Gateway subnet IDs
+          type: string_array
+          collapsible: true
+          required: false
+          default: << ref.stack.output.private_gateway_subnet_ids || [] >>
+        - id: gateway_api_cluster_domain_routing_enabled
+          label: Cluster domain routed via Gateway API
+          type: boolean
+          collapsible: true
+          default: << ref.stack.output.gateway_api_cluster_domain_routing_enabled || false >>
         - $include: ../../partials/inputs/eks-workload-observability-mapped-inputs.yml
         - $include: ../../partials/inputs/eks-workload-spot-burst-mapped-inputs.yml
       required: true
@@ -176,6 +250,184 @@ module:
       type: string_array
     - $include: ../../partials/inputs/eks-workload-build-inputs.yml
     - $include: ../../partials/inputs/eks-workload-image-inputs.yml
+    - id: section_deployment
+      label: Deployment
+      type: section
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+    - id: deployment_strategy
+      label: Deployment strategy
+      type: string
+      description: Choose how traffic moves from the current revision to the new revision.
+      required: true
+      default: rolling
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+      values:
+        - label: Rolling
+          description: Replace pods in place while keeping the service available.
+          value: rolling
+        - label: Blue/green
+          description: Start the new revision on the preview service, then shift production traffic after validation.
+          value: blue_green
+        - label: Linear
+          description: Shift production traffic to the new revision in equal percentage steps with a wait between steps.
+          value: linear
+        - label: Canary
+          description: Send a small percentage of production traffic to the new revision first, then shift the rest after the canary bake time.
+          value: canary
+    - id: deployment_bake_time_in_minutes
+      label: Bake time in minutes
+      type: number
+      description: Minutes to keep the previous ReplicaSet warm after production traffic reaches 100%, enabling fast standby revert.
+      max: 1440
+      min: 0
+      default: 10
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy:
+          - blue_green
+          - linear
+          - canary
+    - id: linear_step_percentage
+      label: Linear step percentage
+      type: number
+      description: Percentage of production traffic to move to the new revision at each linear step.
+      max: 100
+      min: 1
+      default: 20
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy: linear
+    - id: linear_step_bake_time_in_minutes
+      label: Linear step bake time in minutes
+      type: number
+      description: Minutes to wait between linear traffic steps before shifting the next percentage.
+      max: 1440
+      min: 0
+      default: 5
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy: linear
+    - id: canary_percent
+      label: Canary percent
+      type: number
+      description: Percentage of production traffic to send to the new revision during the canary phase.
+      max: 100
+      min: 1
+      default: 5
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy: canary
+    - id: canary_bake_time_in_minutes
+      label: Canary bake time in minutes
+      type: number
+      description: Minutes to hold canary traffic before shifting the remaining production traffic.
+      max: 1440
+      min: 0
+      default: 10
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy: canary
+    - id: deployment_pause_stages
+      label: Manual approval gates
+      type: object_array
+      description: Optional gates that pause the rollout at chosen stages until you approve it.
+      collapsible: true
+      item_inputs:
+        - id: stage
+          label: Stage
+          type: string
+          description: Lifecycle stage at which to pause and wait for manual approval.
+          default: POST_TEST_TRAFFIC_SHIFT
+          values:
+            - label: Post scale up
+              description: Pause after the new pods scale up and become ready.
+              value: POST_SCALE_UP
+            - label: Post test traffic shift
+              description: Pause while the preview route serves the new revision at 0% production traffic.
+              value: POST_TEST_TRAFFIC_SHIFT
+            - label: Pre production traffic shift
+              description: Pause before production traffic begins shifting to the new revision.
+              value: PRE_PRODUCTION_TRAFFIC_SHIFT
+            - label: Post production traffic shift
+              description: Pause after production traffic reaches 100%, before finalizing the rollout.
+              value: POST_PRODUCTION_TRAFFIC_SHIFT
+        - id: timeout_in_minutes
+          label: Timeout (minutes)
+          type: number
+          description: Minutes to wait for manual approval before the timeout action runs.
+          max: 20160
+          min: 1
+          required: true
+          default: 1440
+        - id: timeout_action
+          label: On timeout
+          type: string
+          description: Action to take if approval is not given before the timeout elapses.
+          required: true
+          default: ROLLBACK
+          values:
+            - label: Roll back
+              description: Abort the rollout and return traffic to the previous revision.
+              value: ROLLBACK
+            - label: Continue
+              description: Proceed with the rollout as if it were approved.
+              value: CONTINUE
+      item_label: Pause stage
+      item_title:
+        template: "{stage}"
+      item_description: "Timeout: {timeout_in_minutes} minutes / {timeout_action}"
+      show_when:
+        load_balancer:
+          not: kubernetes_service
+        gateway_api_enabled: true
+        argo_rollouts_enabled: true
+        spot_burst_enabled:
+          not: true
+        deployment_strategy:
+          - blue_green
+          - linear
+          - canary
+      default:
+        - stage: POST_TEST_TRAFFIC_SHIFT
+          timeout_in_minutes: 1440
+          timeout_action: ROLLBACK
     - label: Health check
       id: section_health
       type: section
@@ -545,6 +797,17 @@ module:
         $merge:
           - ../../partials/stack/eks-workload-common-terraform-variables.yml
           - kubernetes_service_enabled: true
+            gateway_api_enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.gateway_api_enabled == true >>'
+            gateway_alb_dns_name: >-
+              << module.input.load_balancer == "public" ? module.input.public_gateway_alb_dns_name :
+              (module.input.load_balancer == "private" ? module.input.private_gateway_alb_dns_name : nil) >>
+            gateway_alb_zone_id: >-
+              << module.input.load_balancer == "public" ? module.input.public_gateway_alb_zone_id :
+              (module.input.load_balancer == "private" ? module.input.private_gateway_alb_zone_id : nil) >>
+            gateway_api_wildcard_dns_enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.gateway_api_cluster_domain_routing_enabled == true >>'
+            gateway_subnet_ids: >-
+              << module.input.load_balancer == "public" ? (module.input.public_gateway_subnet_ids != nil ? module.input.public_gateway_subnet_ids : []) :
+              (module.input.load_balancer == "private" ? (module.input.private_gateway_subnet_ids != nil ? module.input.private_gateway_subnet_ids : []) : []) >>
             container_port: << module.input.container_port >>
             listener_arn: >-
               << module.input.load_balancer == "public" ? (module.input.public_alb_https_listener_arn ||
@@ -608,6 +871,34 @@ module:
   deploy:
     $merge:
       - ../../partials/deploy/eks-workload-deploy-common.yml
+    strategy: |
+      <<
+      (module.input.deployment_strategy == nil || module.input.deployment_strategy == "rolling" || module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") || (stack.output.target_group_arn != nil && stack.output.target_group_arn != "")) ? {
+        "type": "rolling"
+      } :
+      module.input.deployment_strategy == "blue_green" ? {
+        "type": "blue_green",
+        "bake_time_in_minutes": module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10,
+        "pause_stages": module.input.deployment_pause_stages != nil ? module.input.deployment_pause_stages : []
+      } :
+      module.input.deployment_strategy == "linear" ? {
+        "type": "linear",
+        "bake_time_in_minutes": module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10,
+        "pause_stages": module.input.deployment_pause_stages != nil ? module.input.deployment_pause_stages : [],
+        "linear": {
+          "step_percentage": module.input.linear_step_percentage != nil ? module.input.linear_step_percentage : 20,
+          "step_bake_time_in_minutes": module.input.linear_step_bake_time_in_minutes != nil ? module.input.linear_step_bake_time_in_minutes : 5
+        }
+      } : {
+        "type": "canary",
+        "bake_time_in_minutes": module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10,
+        "pause_stages": module.input.deployment_pause_stages != nil ? module.input.deployment_pause_stages : [],
+        "canary": {
+          "canary_percent": module.input.canary_percent != nil ? module.input.canary_percent : 5,
+          "canary_bake_time_in_minutes": module.input.canary_bake_time_in_minutes != nil ? module.input.canary_bake_time_in_minutes : 10
+        }
+      }
+      >>
     definition:
       $merge:
         - ../../partials/deploy/eks-workload-helm-definition-common.yml
@@ -699,6 +990,42 @@ module:
                     stabilizationWindowSeconds: '<< module.input.spot_burst_scale_down_window != nil ? module.input.spot_burst_scale_down_window : 300 >>'
                     podsPerPeriod: '<< module.input.spot_burst_scale_down_pods != nil ? module.input.spot_burst_scale_down_pods : 2 >>'
                     percentPerPeriod: '<< module.input.spot_burst_scale_down_percent != nil ? module.input.spot_burst_scale_down_percent : 25 >>'
+                rollout:
+                  # Use Argo Rollout for all strategies (including rolling) whenever
+                  # Argo Rollouts is installed on the cluster (except spotBurst), so
+                  # switching strategies later never changes Kubernetes resource kind.
+                  enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") >>'
+                  strategy: '<< (module.input.load_balancer == "kubernetes_service" || module.input.gateway_api_enabled != true || module.input.argo_rollouts_enabled != true || (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") || (stack.output.target_group_arn != nil && stack.output.target_group_arn != "")) ? "rolling" : (module.input.deployment_strategy != nil ? module.input.deployment_strategy : "rolling") >>'
+                  bakeTimeMinutes: '<< module.input.deployment_bake_time_in_minutes != nil ? module.input.deployment_bake_time_in_minutes : 10 >>'
+                  canary:
+                    percent: '<< module.input.canary_percent != nil ? module.input.canary_percent : 5 >>'
+                    bakeTimeMinutes: '<< module.input.canary_bake_time_in_minutes != nil ? module.input.canary_bake_time_in_minutes : 10 >>'
+                  linear:
+                    stepPercentage: '<< module.input.linear_step_percentage != nil ? module.input.linear_step_percentage : 20 >>'
+                    stepBakeTimeMinutes: '<< module.input.linear_step_bake_time_in_minutes != nil ? module.input.linear_step_bake_time_in_minutes : 5 >>'
+                  pauseStages: '<< module.input.deployment_pause_stages != nil ? module.input.deployment_pause_stages : [] >>'
+                gateway:
+                  enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.gateway_api_enabled == true >>'
+                  parentName: '<< module.input.load_balancer == "public" ? (module.input.public_gateway_name || "public-alb") : (module.input.load_balancer == "private" ? (module.input.private_gateway_name || "private-alb") : "") >>'
+                  parentNamespace: '<< module.input.gateway_namespace || "eks-gateway" >>'
+                  hostnames: '<< stack.output.ravion_domain_fqdns != nil && len(stack.output.ravion_domain_fqdns) > 0 ? stack.output.ravion_domain_fqdns : (module.input.host_header_values != nil ? module.input.host_header_values : []) >>'
+                  pathPrefixes: '<< module.input.path_pattern_values != nil && len(module.input.path_pattern_values) > 0 ? module.input.path_pattern_values : ["/"] >>'
+                  targetGroup:
+                    protocol: HTTP
+                    deregistrationDelaySeconds: '<< module.input.target_group_deregistration_delay != nil ? module.input.target_group_deregistration_delay : 300 >>'
+                    slowStartSeconds: '<< module.input.target_group_slow_start != nil ? module.input.target_group_slow_start : 0 >>'
+                    healthCheck:
+                      path: '<< module.input.health_check_path || "/" >>'
+                      matcher: '<< module.input.health_check_matcher || "200-399" >>'
+                      intervalSeconds: '<< module.input.health_check_interval != nil ? module.input.health_check_interval : 5 >>'
+                      timeoutSeconds: '<< module.input.health_check_timeout != nil ? module.input.health_check_timeout : 4 >>'
+                      healthyThresholdCount: '<< module.input.health_check_healthy_threshold != nil ? module.input.health_check_healthy_threshold : 2 >>'
+                      unhealthyThresholdCount: '<< module.input.health_check_unhealthy_threshold != nil ? module.input.health_check_unhealthy_threshold : 2 >>'
+                    stickiness:
+                      enabled: '<< module.input.target_group_stickiness_enabled == true >>'
+                      type: '<< module.input.target_group_stickiness_enabled == true && module.input.target_group_stickiness_type != nil ? module.input.target_group_stickiness_type : "lb_cookie" >>'
+                      durationSeconds: '<< module.input.target_group_stickiness_cookie_duration != nil ? module.input.target_group_stickiness_cookie_duration : 86400 >>'
+                      cookieName: '<< module.input.target_group_stickiness_type == "app_cookie" && module.input.target_group_stickiness_cookie_name != nil ? module.input.target_group_stickiness_cookie_name : "" >>'
   ui:
     links: |-
       <<
@@ -722,7 +1049,7 @@ module:
           aws_account_id: << module.input.aws_account_id >>
           region: << module.input.amp_workspace_region >>
           workspace_id: << module.input.amp_workspace_id >>
-          query: 'sum(kube_deployment_status_replicas_available{namespace="<< module.input.namespace >>",deployment=~"<< module.input.name >><< module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "" >>"})'
+          query: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") ? "sum(kube_replicaset_status_ready_replicas{namespace=\"" + module.input.namespace + "\"} * on(namespace, replicaset) group_left(owner_name) kube_replicaset_owner{namespace=\"" + module.input.namespace + "\",owner_kind=\"Rollout\",owner_name=\"" + module.input.name + "\"}) or sum(kube_deployment_status_replicas_available{namespace=\"" + module.input.namespace + "\",deployment=\"" + module.input.name + "\"})" : "sum(kube_deployment_status_replicas_available{namespace=\"" + module.input.namespace + "\",deployment=~\"" + module.input.name + (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "") + "\"})" >>'
       - id: replicas_available
         name: Replicas available
         type: line
@@ -731,7 +1058,7 @@ module:
           type: eks_prometheus
           cluster_arn: << module.input.cluster_arn >>
           endpoint: << module.input.prometheus_endpoint >>
-          query: 'sum(kube_deployment_status_replicas_available{namespace="<< module.input.namespace >>",deployment=~"<< module.input.name >><< module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "" >>"})'
+          query: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") ? "sum(kube_replicaset_status_ready_replicas{namespace=\"" + module.input.namespace + "\"} * on(namespace, replicaset) group_left(owner_name) kube_replicaset_owner{namespace=\"" + module.input.namespace + "\",owner_kind=\"Rollout\",owner_name=\"" + module.input.name + "\"}) or sum(kube_deployment_status_replicas_available{namespace=\"" + module.input.namespace + "\",deployment=\"" + module.input.name + "\"})" : "sum(kube_deployment_status_replicas_available{namespace=\"" + module.input.namespace + "\",deployment=~\"" + module.input.name + (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "") + "\"})" >>'
       # Container Insights publishes no Deployment-level replica metric, but it
       # does publish a running-pod count per Kubernetes Service - and the
       # rvn-eks-web chart names its Service after fullnameOverride, so the
@@ -766,7 +1093,7 @@ module:
           aws_account_id: << module.input.aws_account_id >>
           region: << module.input.amp_workspace_region >>
           workspace_id: << module.input.amp_workspace_id >>
-          query: 'sum(kube_deployment_spec_replicas{namespace="<< module.input.namespace >>",deployment=~"<< module.input.name >><< module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "" >>"})'
+          query: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") ? "sum(kube_replicaset_spec_replicas{namespace=\"" + module.input.namespace + "\"} * on(namespace, replicaset) group_left(owner_name) kube_replicaset_owner{namespace=\"" + module.input.namespace + "\",owner_kind=\"Rollout\",owner_name=\"" + module.input.name + "\"}) or sum(kube_deployment_spec_replicas{namespace=\"" + module.input.namespace + "\",deployment=\"" + module.input.name + "\"})" : "sum(kube_deployment_spec_replicas{namespace=\"" + module.input.namespace + "\",deployment=~\"" + module.input.name + (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "") + "\"})" >>'
       - id: replicas_desired
         name: Replicas desired
         type: line
@@ -775,7 +1102,7 @@ module:
           type: eks_prometheus
           cluster_arn: << module.input.cluster_arn >>
           endpoint: << module.input.prometheus_endpoint >>
-          query: 'sum(kube_deployment_spec_replicas{namespace="<< module.input.namespace >>",deployment=~"<< module.input.name >><< module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "" >>"})'
+          query: '<< module.input.load_balancer != "kubernetes_service" && module.input.argo_rollouts_enabled == true && !(module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand") ? "sum(kube_replicaset_spec_replicas{namespace=\"" + module.input.namespace + "\"} * on(namespace, replicaset) group_left(owner_name) kube_replicaset_owner{namespace=\"" + module.input.namespace + "\",owner_kind=\"Rollout\",owner_name=\"" + module.input.name + "\"}) or sum(kube_deployment_spec_replicas{namespace=\"" + module.input.namespace + "\",deployment=\"" + module.input.name + "\"})" : "sum(kube_deployment_spec_replicas{namespace=\"" + module.input.namespace + "\",deployment=~\"" + module.input.name + (module.input.spot_burst_enabled == true && module.input.compute_target == "on_demand" ? "(-spot)?" : "") + "\"})" >>'
       # The load balancer charts below read the ALB the Terraform stack owns,
       # not the cluster's observability stack, so no provider guard applies;
       # they are off when the service has no load balancer at all.

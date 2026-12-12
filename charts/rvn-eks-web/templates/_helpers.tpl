@@ -197,3 +197,43 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "rvn-eks-web.spotReplicasAtMinimum" (dict "minimum" $root.Values.spotBurst.minReplicas "replicas" 0) -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Progressive delivery (Argo Rollouts + Gateway API) naming helpers. */}}
+{{- define "rvn-eks-web.stableServiceName" -}}
+{{- include "rvn-eks-web.fullname" . -}}
+{{- end -}}
+
+{{- define "rvn-eks-web.canaryServiceName" -}}
+{{- $fullname := include "rvn-eks-web.fullname" . -}}
+{{- if le (len $fullname) 56 -}}
+{{- printf "%s-canary" $fullname -}}
+{{- else -}}
+{{- printf "%s-%s-canary" ($fullname | trunc 47 | trimSuffix "-") ($fullname | sha256sum | trunc 8) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "rvn-eks-web.httpRouteName" -}}
+{{- include "rvn-eks-web.fullname" . -}}
+{{- end -}}
+
+{{- define "rvn-eks-web.previewHttpRouteName" -}}
+{{- $fullname := include "rvn-eks-web.fullname" . -}}
+{{- if le (len $fullname) 55 -}}
+{{- printf "%s-preview" $fullname -}}
+{{- else -}}
+{{- printf "%s-%s-preview" ($fullname | trunc 46 | trimSuffix "-") ($fullname | sha256sum | trunc 8) -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Returns "true" if any configured pause stage matches one of the given stage names. */}}
+{{- define "rvn-eks-web.hasAnyPauseStage" -}}
+{{- $root := index . 0 -}}
+{{- $targets := slice . 1 -}}
+{{- $found := false -}}
+{{- range ($root.Values.rollout.pauseStages | default list) -}}
+  {{- if has (.stage | toString | upper) $targets -}}
+    {{- $found = true -}}
+  {{- end -}}
+{{- end -}}
+{{- if $found }}true{{ end -}}
+{{- end -}}

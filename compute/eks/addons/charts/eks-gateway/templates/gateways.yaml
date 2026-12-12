@@ -1,0 +1,78 @@
+{{- range $gw := .Values.gateways }}
+---
+apiVersion: gateway.k8s.aws/v1beta1
+kind: LoadBalancerConfiguration
+metadata:
+  name: {{ $gw.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  scheme: {{ $gw.scheme }}
+  ipAddressType: ipv4
+  {{- with $gw.subnets }}
+  loadBalancerSubnets:
+    {{- range . }}
+    - {{ . | quote }}
+    {{- end }}
+  {{- end }}
+  {{- if or $gw.idleTimeoutSeconds $gw.deletionProtectionEnabled }}
+  loadBalancerAttributes:
+    {{- if $gw.idleTimeoutSeconds }}
+    - key: idle_timeout.timeout_seconds
+      value: {{ $gw.idleTimeoutSeconds | toString | quote }}
+    {{- end }}
+    {{- if $gw.deletionProtectionEnabled }}
+    - key: deletion_protection.enabled
+      value: "true"
+    {{- end }}
+  {{- end }}
+  {{- if and $gw.httpsEnabled (or $gw.defaultCertificateArn $gw.sslPolicy) }}
+  listenerConfigurations:
+    - protocolPort: "HTTPS:443"
+      {{- with $gw.defaultCertificateArn }}
+      defaultCertificate: {{ . | quote }}
+      {{- end }}
+      {{- with $gw.sslPolicy }}
+      sslPolicy: {{ . | quote }}
+      {{- end }}
+  {{- end }}
+  {{- with $gw.wafv2AclArn }}
+  wafv2Configuration:
+    webACL: {{ . | quote }}
+  {{- end }}
+  {{- with $gw.tags }}
+  tags:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $gw.name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  gatewayClassName: {{ $.Values.gatewayClassName }}
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: {{ $gw.name }}
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: All
+    {{- if $gw.httpsEnabled }}
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All
+    {{- end }}
+{{- end }}

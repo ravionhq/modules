@@ -1,4 +1,41 @@
 {{- $root := . -}}
+{{- if and .Values.spotBurst.enabled .Values.rollout.enabled -}}
+{{- fail "spotBurst.enabled cannot be combined with rollout.enabled (progressive delivery strategies require rolling updates for spotBurst)" -}}
+{{- end -}}
+{{- $rolloutStrategy := .Values.rollout.strategy | default "rolling" -}}
+{{- if and .Values.spotBurst.enabled (ne $rolloutStrategy "rolling") -}}
+{{- fail (printf "spotBurst.enabled cannot be combined with progressive rollout.strategy %q (only \"rolling\" is supported with spotBurst)" $rolloutStrategy) -}}
+{{- end -}}
+{{- /*
+Staged Deployment -> Rollout migration: when switching an existing
+Deployment-backed Helm release to Argo Rollouts, keep rendering the existing
+Deployment (preserving its live replica count) until the newly created Rollout
+reports readyReplicas > 0. Once the Rollout is ready, subsequent reconciles
+drop the legacy Deployment cleanly without interrupting traffic.
+*/ -}}
+{{- $fullname := include "rvn-eks-web.fullname" . -}}
+{{- $existingDeployment := dict -}}
+{{- $keepLegacyDeployment := false -}}
+{{- if .Values.rollout.enabled -}}
+  {{- $existingDeployment = lookup "apps/v1" "Deployment" .Release.Namespace $fullname -}}
+  {{- if $existingDeployment -}}
+    {{- $depLabels := dig "metadata" "labels" (dict) $existingDeployment -}}
+    {{- $depAnnotations := dig "metadata" "annotations" (dict) $existingDeployment -}}
+    {{- $ownedByRelease := and
+      (eq (get $depLabels "app.kubernetes.io/managed-by") "Helm")
+      (eq (get $depAnnotations "meta.helm.sh/release-name") .Release.Name)
+      (eq (get $depAnnotations "meta.helm.sh/release-namespace") .Release.Namespace)
+    -}}
+    {{- if $ownedByRelease -}}
+      {{- $existingRollout := lookup "argoproj.io/v1alpha1" "Rollout" .Release.Namespace $fullname -}}
+      {{- $rolloutReady := gt (int (dig "status" "readyReplicas" 0 $existingRollout)) 0 -}}
+      {{- if not $rolloutReady -}}
+        {{- $keepLegacyDeployment = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if or (not .Values.rollout.enabled) $keepLegacyDeployment -}}
 {{- if and .Values.spotBurst.enabled (not .Values.spotBurst.kedaEnabled) -}}
 {{- fail "spotBurst.enabled requires KEDA to be installed by rvn-eks-addons before this workload is deployed" -}}
 {{- end -}}
@@ -25,7 +62,9 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- if $isSpot }}
+  {{- if $keepLegacyDeployment }}
+  replicas: {{ dig "spec" "replicas" .Values.replicaCount $existingDeployment }}
+  {{- else if $isSpot }}
   replicas: {{ include "rvn-eks-web.spotDeploymentReplicas" $ }}
   {{- else if .Values.spotBurst.enabled }}
   replicas: {{ .Values.spotBurst.baselineReplicas }}
@@ -233,5 +272,6 @@ spec:
               {{- end }}
         {{- end }}
       {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

@@ -1,0 +1,240 @@
+{{- if .Values.rollout.enabled }}
+{{- if .Values.spotBurst.enabled -}}
+{{- fail "spotBurst.enabled cannot be combined with rollout.enabled" -}}
+{{- end -}}
+{{- $strategy := .Values.rollout.strategy | default "rolling" -}}
+{{- if and (ne $strategy "rolling") .Values.targetGroupArns -}}
+{{- fail (printf "rollout.strategy %q cannot run while legacy targetGroupArns are still attached; cut DNS over to Kubernetes Gateway API so legacy TargetGroupBindings are removed before enabling progressive delivery" $strategy) -}}
+{{- end -}}
+{{- $bakeMinutes := 10 -}}
+{{- if not (kindIs "invalid" .Values.rollout.bakeTimeMinutes) -}}
+{{- $bakeMinutes = int .Values.rollout.bakeTimeMinutes -}}
+{{- end -}}
+{{- $bakeSeconds := mul $bakeMinutes 60 -}}
+{{- $canaryBake := 10 -}}
+{{- if not (kindIs "invalid" .Values.rollout.canary.bakeTimeMinutes) -}}
+{{- $canaryBake = int .Values.rollout.canary.bakeTimeMinutes -}}
+{{- end -}}
+{{- $linearStepBake := 5 -}}
+{{- if not (kindIs "invalid" .Values.rollout.linear.stepBakeTimeMinutes) -}}
+{{- $linearStepBake = int .Values.rollout.linear.stepBakeTimeMinutes -}}
+{{- end -}}
+{{- $pauseBeforeProd := eq (include "rvn-eks-web.hasAnyPauseStage" (list . "POST_TEST_TRAFFIC_SHIFT" "PRE_PRODUCTION_TRAFFIC_SHIFT" "POST_SCALE_UP")) "true" -}}
+{{- $pauseAfterProd := eq (include "rvn-eks-web.hasAnyPauseStage" (list . "POST_PRODUCTION_TRAFFIC_SHIFT")) "true" -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ include "rvn-eks-web.fullname" . }}
+  labels:
+    {{- include "rvn-eks-web.labels" . | nindent 4 }}
+  {{- with .Values.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "rvn-eks-web.selectorLabels" . | nindent 6 }}
+  strategy:
+    canary:
+      canaryService: {{ include "rvn-eks-web.canaryServiceName" . }}
+      stableService: {{ include "rvn-eks-web.stableServiceName" . }}
+      maxSurge: {{ .Values.strategy.maxSurge }}
+      maxUnavailable: {{ .Values.strategy.maxUnavailable }}
+      {{- if and (ne $strategy "rolling") (gt $bakeSeconds 0) }}
+      scaleDownDelaySeconds: {{ $bakeSeconds }}
+      {{- end }}
+      {{- if .Values.gateway.enabled }}
+      trafficRouting:
+        plugins:
+          argoproj-labs/gatewayAPI:
+            httpRoute: {{ include "rvn-eks-web.httpRouteName" . }}
+            namespace: {{ .Release.Namespace }}
+      {{- end }}
+      {{- if eq $strategy "blue_green" }}
+      steps:
+        - setWeight: 0
+        {{- if $pauseBeforeProd }}
+        - pause: {}
+        {{- end }}
+        - setWeight: 100
+        {{- if $pauseAfterProd }}
+        - pause: {}
+        {{- end }}
+      {{- else if eq $strategy "canary" }}
+      steps:
+        {{- if $pauseBeforeProd }}
+        - setWeight: 0
+        - pause: {}
+        {{- end }}
+        - setWeight: {{ .Values.rollout.canary.percent | default 5 }}
+        {{- if gt $canaryBake 0 }}
+        - pause:
+            duration: {{ printf "%dm" $canaryBake }}
+        {{- end }}
+        - setWeight: 100
+        {{- if $pauseAfterProd }}
+        - pause: {}
+        {{- end }}
+      {{- else if eq $strategy "linear" }}
+      {{- $stepPct := int (max 1 (int (.Values.rollout.linear.stepPercentage | default 20))) }}
+      steps:
+        {{- if $pauseBeforeProd }}
+        - setWeight: 0
+        - pause: {}
+        {{- end }}
+        {{- range $weight := untilStep $stepPct 100 $stepPct }}
+        - setWeight: {{ $weight }}
+        {{- if gt $linearStepBake 0 }}
+        - pause:
+            duration: {{ printf "%dm" $linearStepBake }}
+        {{- end }}
+        {{- end }}
+        - setWeight: 100
+        {{- if $pauseAfterProd }}
+        - pause: {}
+        {{- end }}
+      {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "rvn-eks-web.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "rvn-eks-web.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if and .Values.targetGroupBinding.podReadinessGate .Values.targetGroupArns }}
+      readinessGates:
+        {{- range $index, $arn := .Values.targetGroupArns }}
+        - conditionType: {{ printf "target-health.elbv2.k8s.aws/%s" (include "rvn-eks-web.targetGroupBindingName" (list $ $index)) }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "rvn-eks-web.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+          {{- if semverCompare ">=1.30-0" .Capabilities.KubeVersion.Version }}
+          {{- with .Values.lifecycle.preStopSleepSeconds }}
+          {{- if ge (int .) (int $.Values.terminationGracePeriodSeconds) }}
+          {{- fail (printf "lifecycle.preStopSleepSeconds (%d) must be less than terminationGracePeriodSeconds (%d), or the application never gets time to shut down after SIGTERM" (int .) (int $.Values.terminationGracePeriodSeconds)) }}
+          {{- end }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ . }}
+          {{- end }}
+          {{- end }}
+          {{- with (include "rvn-eks-web.env" . | trim) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.liveness.path }}
+              port: {{ .Values.probes.liveness.port | default "http" }}
+            initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.readiness.path }}
+              port: {{ .Values.probes.readiness.port | default "http" }}
+            initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+            successThreshold: {{ .Values.probes.readiness.successThreshold }}
+          {{- end }}
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+            httpGet:
+              path: {{ .Values.probes.startup.path | default .Values.probes.readiness.path }}
+              port: {{ .Values.probes.startup.port | default "http" }}
+            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml .Values.topologySpreadConstraints | nindent 8 }}
+      {{- else if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.topologySpread.maxSkew }}
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "rvn-eks-web.selectorLabels" . | nindent 14 }}
+        {{- if .Values.topologySpread.nodeSpread }}
+        - maxSkew: {{ .Values.topologySpread.maxSkew }}
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable }}
+          labelSelector:
+            matchLabels:
+              {{- include "rvn-eks-web.selectorLabels" . | nindent 14 }}
+        {{- end }}
+      {{- end }}
+{{- end }}

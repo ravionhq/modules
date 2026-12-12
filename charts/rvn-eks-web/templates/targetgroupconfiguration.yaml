@@ -1,0 +1,62 @@
+{{- if .Values.gateway.enabled }}
+{{- $services := list (include "rvn-eks-web.stableServiceName" .) -}}
+{{- if .Values.rollout.enabled -}}
+{{- $services = append $services (include "rvn-eks-web.canaryServiceName" .) -}}
+{{- end -}}
+{{- $tg := .Values.gateway.targetGroup -}}
+{{- $hc := $tg.healthCheck -}}
+{{- $stick := $tg.stickiness -}}
+{{- $deregistrationDelay := 300 -}}
+{{- if not (kindIs "invalid" $tg.deregistrationDelaySeconds) -}}
+{{- $deregistrationDelay = int $tg.deregistrationDelaySeconds -}}
+{{- end -}}
+{{- range $idx, $svcName := $services }}
+{{- if gt $idx 0 }}
+---
+{{- end }}
+apiVersion: gateway.k8s.aws/v1beta1
+kind: TargetGroupConfiguration
+metadata:
+  name: {{ $svcName }}
+  labels:
+    {{- include "rvn-eks-web.labels" $ | nindent 4 }}
+spec:
+  targetReference:
+    name: {{ $svcName }}
+  defaultConfiguration:
+    targetType: ip
+    protocol: {{ $tg.protocol | default "HTTP" }}
+    healthCheckConfig:
+      healthCheckPath: {{ $hc.path | default "/" | quote }}
+      healthCheckInterval: {{ $hc.intervalSeconds | default 5 }}
+      healthCheckTimeout: {{ $hc.timeoutSeconds | default 4 }}
+      healthyThresholdCount: {{ $hc.healthyThresholdCount | default 2 }}
+      unhealthyThresholdCount: {{ $hc.unhealthyThresholdCount | default 2 }}
+      matcher:
+        httpCode: {{ $hc.matcher | default "200-399" | toString | quote }}
+    targetGroupAttributes:
+      - key: deregistration_delay.timeout_seconds
+        value: {{ $deregistrationDelay | toString | quote }}
+      {{- if gt (int ($tg.slowStartSeconds | default 0)) 0 }}
+      - key: slow_start.duration_seconds
+        value: {{ $tg.slowStartSeconds | toString | quote }}
+      {{- end }}
+      {{- if $stick.enabled }}
+      - key: stickiness.enabled
+        value: "true"
+      - key: stickiness.type
+        value: {{ $stick.type | default "lb_cookie" | quote }}
+      {{- if eq ($stick.type | default "lb_cookie") "app_cookie" }}
+      {{- with $stick.cookieName }}
+      - key: stickiness.app_cookie.cookie_name
+        value: {{ . | quote }}
+      {{- end }}
+      - key: stickiness.app_cookie.duration_seconds
+        value: {{ $stick.durationSeconds | default 86400 | toString | quote }}
+      {{- else }}
+      - key: stickiness.lb_cookie.duration_seconds
+        value: {{ $stick.durationSeconds | default 86400 | toString | quote }}
+      {{- end }}
+      {{- end }}
+{{- end }}
+{{- end }}
