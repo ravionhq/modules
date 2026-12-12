@@ -28,6 +28,15 @@ misconfigurations:
       - compute/eks/addons/charts/coredns-traffic-distribution/templates/rbac.yaml
     statement: Role scoped to get/patch on the single kube-dns Service, which is the chart's purpose.
 
+  # The Azure setup's step-log storage account is read and written by Ravion's
+  # own services, which run outside the customer's network, so it cannot deny
+  # public network access. It accepts only Entra ID: shared keys are disabled,
+  # nothing is public, and only the read and ops tiers' roles grant blob access.
+  - id: AZU-0012
+    paths:
+      - azure/setup/main.tf
+    statement: Ravion's services reach the step-log account from outside the subscription; access is Entra ID only, with shared keys disabled.
+
   # Findings inside the upstream chime/alternat/aws module (pinned in
   # networking/alternat), which `tofu init` downloads into .terraform before
   # this scan. Neither is configurable from the wrapper.
