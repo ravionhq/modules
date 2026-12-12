@@ -12,12 +12,18 @@ module_dir="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# The fixture's override, state and variable files would match .gitignore
+# (*_override.tf, *.tfstate, *.tfvars), so they are stored under other names.
+fixture="$module_dir/tests/upgrade_fixture"
 cp "$module_dir"/*.tf "$module_dir"/.terraform.lock.hcl "$work"/
-cp "$module_dir"/tests/upgrade_fixture/*.tf "$module_dir"/tests/upgrade_fixture/terraform.tfvars "$work"/
-cp "$module_dir"/tests/upgrade_fixture/v1_1.tfstate "$work"/terraform.tfstate
+cp "$fixture"/versions.tf "$work"/
+cp "$fixture"/provider.override.hcl "$work"/provider_override.tf
+cp "$fixture"/data.override.hcl "$work"/data_override.tf
+cp "$fixture"/v1_1.state.json "$work"/terraform.tfstate
 
 tofu -chdir="$work" init -input=false -lockfile=readonly -no-color >/dev/null
-tofu -chdir="$work" plan -refresh=false -input=false -no-color -out=plan.out >/dev/null
+tofu -chdir="$work" plan -refresh=false -input=false -no-color -out=plan.out \
+  -var name=test-cert -var 'domains=["api.example.com"]' -var region=us-east-1 >/dev/null
 actions=$(tofu -chdir="$work" show -json plan.out |
   jq -c '[.resource_changes[] | select(.type == "aws_acm_certificate") | {address, actions: .change.actions}] | sort_by(.address)')
 
