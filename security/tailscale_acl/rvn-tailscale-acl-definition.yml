@@ -1,0 +1,136 @@
+global: false
+definition:
+  type: rvn-tailscale-acl
+  name: Tailscale policy file
+  description: Manages a tailnet's policy file (access rules, groups, tag owners, SSH rules and tests) as code, so every access change is reviewed and recorded.
+release:
+  version: 0.1.0
+  description: Add the Tailscale policy file module. It adopts the live policy on the first run and applies HuJSON policies with an OAuth client read from Secrets Manager or Parameter Store.
+module:
+  inputs:
+    - id: section_tailscale
+      label: Tailscale OAuth client
+      type: section
+    - id: oauth_client_id
+      label: OAuth client ID
+      description: Reference to the client ID in Secrets Manager or Parameter Store. The client needs the policy_file scope and decides which tailnet is managed.
+      type: object
+      required: true
+      placeholder: |-
+        {
+          "from_secrets_manager": {
+            "key": "tailscale-policy",
+            "json_key": "TAILSCALE_OAUTH_CLIENT_ID"
+          }
+        }
+    - id: oauth_client_secret
+      label: OAuth client secret
+      description: Reference to the client secret in Secrets Manager or Parameter Store.
+      type: object
+      required: true
+      placeholder: |-
+        {
+          "from_secrets_manager": {
+            "key": "tailscale-policy",
+            "json_key": "TAILSCALE_OAUTH_CLIENT_SECRET"
+          }
+        }
+    - id: section_policy
+      label: Policy file
+      type: section
+    - id: policy
+      label: Policy
+      description: The complete policy file in HuJSON. It replaces the live policy, and edits made in the Tailscale admin console are overwritten by the next apply. Tailscale rejects a policy whose tests fail.
+      type: text
+      required: true
+      placeholder: |-
+        {
+          "groups": {
+            "group:engineering": ["alice@example.com"],
+          },
+          "grants": [
+            {"src": ["group:engineering"], "dst": ["tag:internal"], "ip": ["tcp:443"]},
+          ],
+          "tests": [
+            {"src": "alice@example.com", "accept": ["tag:internal:443"]},
+          ],
+        }
+    - id: reset_acl_on_destroy
+      label: Reset on destroy
+      description: Restores Tailscale's default allow-all policy when the module is destroyed. Off leaves the last applied policy in place.
+      type: boolean
+      default: false
+      collapsible: true
+    - $include: ../../partials/inputs/terraform-settings.yml
+    - id: execution_environment_id
+      label: Terraform execution environment
+      description: Where OpenTofu runs. It needs outbound HTTPS to the Tailscale API.
+      type: string
+      required: true
+      default: << defaults.execution_environment_id >>
+      values: $values:ravion/execution_environments
+  stack:
+    type: opentofu
+    ravion_state_backend_workspace: >-
+      << module.input.ravion_state_backend_workspace || project.given_id + "-" + environment.given_id + "-"
+      + module.given_id + "-" + stack.id >>
+    pipelines:
+      defaults:
+        variant: standard
+        input:
+          $merge:
+            - ../../partials/stack/terraform-runner-permissions-pipeline-inputs.yml
+          repo: https://github.com/ravionhq/modules
+          branch: main
+          ref: $local.module_tag
+          base_path: security/tailscale_acl
+          stack_id: << stack.id >>
+          tool: opentofu
+          tool_version: << module.input.opentofu_version || defaults.opentofu_version >>
+          execution_environment_id: << module.input.execution_environment_id >>
+          environment_variables:
+            TAILSCALE_OAUTH_CLIENT_ID: << module.input.oauth_client_id >>
+            TAILSCALE_OAUTH_CLIENT_SECRET: << module.input.oauth_client_secret >>
+          terraform_variables:
+            ...overrides: << module.input.advanced_terraform_variables >>
+            policy: << module.input.policy >>
+            reset_acl_on_destroy: << module.input.reset_acl_on_destroy >>
+      change:
+        pipeline_id: << defaults.change_pipeline_id >>
+      destroy:
+        pipeline_id: << defaults.destroy_pipeline_id >>
+  readme: |
+    Manages a tailnet's policy file as code.
+
+    ## Overview
+
+    The policy file decides who on a tailnet can reach what: groups, grants and ACLs, tag owners, SSH rules and posture checks. With this module the policy lives in your Ravion configuration, so each change is a reviewed change with a plan to approve, and the history of who changed access and when is kept.
+
+    The first run adopts the tailnet's live policy and shows the difference from the policy you entered, so nothing changes until you approve that plan.
+
+    ## Before you start
+
+    1. In the Tailscale admin console, create an OAuth client with the **policy_file** scope (write). The client's tailnet is the one this module manages.
+    2. Store its client ID and secret in AWS Secrets Manager or Parameter Store in the execution environment's account.
+    3. Copy the current policy from the admin console's Access controls page into **Policy**, then make your changes.
+
+    ## Behavior
+
+    | Situation | What happens |
+    | --- | --- |
+    | First apply | The live policy is adopted, then replaced by **Policy**. |
+    | Edit in the admin console | Overwritten by the next apply. Turn on "Prevent edits in the admin console" in Tailscale to stop drift. |
+    | A policy test fails | Tailscale rejects the policy, the apply fails and the live policy is unchanged. |
+    | Module destroyed | The last applied policy stays, unless **Reset on destroy** is on. |
+
+    Add `tests` to the policy for access that must always or never be allowed. Tailscale checks them on every change, which keeps a later edit from opening access by mistake.
+
+    ## Configuration
+
+    | Setting | Required | Default | Notes |
+    | --- | --- | --- | --- |
+    | OAuth client ID | Yes | None | Secrets Manager or Parameter Store reference. |
+    | OAuth client secret | Yes | None | Secrets Manager or Parameter Store reference. |
+    | Policy | Yes | None | The complete policy file in HuJSON. |
+    | Reset on destroy | No | Off | Restores the default allow-all policy on destroy. |
+    | Terraform execution environment | Yes | Environment default | Needs outbound HTTPS to the Tailscale API. |
