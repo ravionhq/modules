@@ -196,6 +196,10 @@ locals {
       "kms:CreateAlias",
       "kms:UpdateAlias",
       "kms:DeleteAlias",
+      # A replica shares this key's material under its own key policy, so
+      # replicating would bypass this key's restrictions.
+      "kms:ReplicateKey",
+      "kms:UpdatePrimaryRegion",
     ]
     Resource = "*"
     Condition = {
@@ -235,6 +239,11 @@ resource "aws_kms_key" "this" {
     precondition {
       condition     = !var.deny_key_use_outside_via_services || length(var.key_use_via_services) > 0
       error_message = "deny_key_use_outside_via_services requires at least one key_use_via_services entry; otherwise every non-service use of the key is denied."
+    }
+
+    precondition {
+      condition     = !var.deny_key_use_outside_via_services || alltrue([for arn in var.key_user_role_arns : !endswith(arn, ":root")])
+      error_message = "deny_key_use_outside_via_services cannot exempt account-root key users: the deny matches aws:PrincipalArn, so roles the account delegates to would lose direct use. List the roles in key_user_role_arns instead."
     }
 
     precondition {

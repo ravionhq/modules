@@ -163,13 +163,13 @@ variable "key_use_via_services" {
 
 variable "deny_key_use_outside_via_services" {
   type        = bool
-  description = "Deny encrypt, decrypt, re-encrypt, and data-key generation unless the request comes through one of key_use_via_services, from an AWS service principal using its grant, or from a key user. Overrides any IAM policy, including administrator access. Requires key_use_via_services."
+  description = "Deny encrypt, decrypt, re-encrypt, and data-key generation unless the request comes through one of key_use_via_services, from an AWS service principal using its grant, or from a key user role or user (account-root key users are rejected). Overrides any IAM policy, including administrator access. Requires key_use_via_services. For multi-Region keys, also set protected_key_admin_principal_arns so replicas cannot be created with a looser policy."
   default     = false
 }
 
 variable "protected_key_admin_principal_arns" {
   type        = list(string)
-  description = "When set, deny key policy changes, deletion scheduling, disabling, rotation changes, grant revocation, and alias changes to every principal except these (matched on aws:PrincipalArn, wildcards allowed). Must include the role that applies this module, or later policy updates fail the AWS lockout safety check."
+  description = "When set, deny key policy changes, deletion scheduling, disabling, rotation changes, grant revocation, alias changes, and multi-Region replication to every principal except these (matched on aws:PrincipalArn, wildcards allowed). Must include the role that applies this module, or later policy updates fail the AWS lockout safety check."
   default     = []
 
   validation {

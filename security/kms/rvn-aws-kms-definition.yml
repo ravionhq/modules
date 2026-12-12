@@ -47,14 +47,14 @@ module:
       type: string_array
     - collapsible: true
       default: false
-      description: Deny direct encrypt, decrypt, and data-key requests unless they come through an allowed service or a key user principal. Overrides IAM policies, including administrator access.
+      description: Deny direct encrypt, decrypt, and data-key requests unless they come through an allowed service or a key user role or user (not an account root). Overrides IAM policies, including administrator access.
       id: deny_key_use_outside_via_services
       label: Restrict use to allowed services
       type: boolean
     - add_button_label: Add protected administrator
       collapsible: true
       default: []
-      description: When set, only these principals can change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, or change its aliases. Include the role Ravion applies this module with. Wildcards are allowed.
+      description: When set, only these principals can change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, change its aliases, or replicate it to another Region. Include the role Ravion applies this module with. Wildcards are allowed.
       id: protected_key_admin_principal_arns
       label: Protected administrator principal ARNs
       patterns:
@@ -124,7 +124,7 @@ module:
     The account root statement delegates the key to IAM, so any principal with broad IAM permissions, such as administrator access, can use or delete the key. Two options add explicit denies, which override IAM:
 
     - **Restrict use to allowed services** denies direct encrypt, decrypt, and data-key requests unless they come through an allowed service, from an AWS service using its grant, or from a key user principal. Services that encrypt storage keep working, while people and roles cannot decrypt with the key directly.
-    - **Protected administrator principal ARNs** lets only the listed principals change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, or change aliases.
+    - **Protected administrator principal ARNs** lets only the listed principals change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, change aliases, or replicate a multi-Region key.
 
     Both options can lock out access if they are wrong. Include the role Ravion applies this module with in the protected list: AWS rejects a policy update that would stop the caller from updating the policy again, so a missing apply role fails the apply instead of locking the key. Before restricting use, list every service the key's resources rely on, such as `backup.<region>.amazonaws.com` for AWS Backup copies, and try the policy on a test key and resource first.
 

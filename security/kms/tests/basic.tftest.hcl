@@ -760,6 +760,14 @@ run "protected_key_administration" {
   }
 
   assert {
+    condition = length(setsubtract(
+      ["kms:ReplicateKey", "kms:UpdatePrimaryRegion"],
+      [for s in jsondecode(aws_kms_key.this.policy).Statement : s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Action,
+    )) == 0
+    error_message = "Only protected principals may replicate the key, since a replica shares key material under its own policy"
+  }
+
+  assert {
     condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
     s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Condition.BoolIfExists["aws:PrincipalIsAWSService"] == "false"
     error_message = "The deny must exempt AWS service principals"
@@ -775,5 +783,19 @@ run "invalid_protected_admin_rejected" {
 
   expect_failures = [
     var.protected_key_admin_principal_arns,
+  ]
+}
+
+run "deny_key_use_rejects_account_key_users" {
+  command = plan
+
+  variables {
+    key_use_via_services              = ["rds.us-east-1.amazonaws.com"]
+    deny_key_use_outside_via_services = true
+    key_user_role_arns                = ["arn:aws:iam::123456789012:root"]
+  }
+
+  expect_failures = [
+    aws_kms_key.this,
   ]
 }
