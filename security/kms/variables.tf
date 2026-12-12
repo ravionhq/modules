@@ -150,6 +150,34 @@ variable "public_key_reader_role_arns" {
   }
 }
 
+variable "key_use_via_services" {
+  type        = list(string)
+  description = "AWS service endpoints (for example rds.us-east-1.amazonaws.com) through which principals in this account may use the key, matched on kms:ViaService. Adds an allow statement mirroring AWS-managed service keys. Only valid for ENCRYPT_DECRYPT keys."
+  default     = []
+
+  validation {
+    condition     = alltrue([for service in var.key_use_via_services : can(regex("^[a-z0-9-]+\\.[a-z0-9-]+\\.amazonaws\\.com(\\.cn)?$", service))])
+    error_message = "Every entry in key_use_via_services must be a regional service endpoint such as rds.us-east-1.amazonaws.com."
+  }
+}
+
+variable "deny_key_use_outside_via_services" {
+  type        = bool
+  description = "Deny encrypt, decrypt, re-encrypt, and data-key generation unless the request comes through one of key_use_via_services, from an AWS service principal using its grant, or from a key user. Overrides any IAM policy, including administrator access. Requires key_use_via_services."
+  default     = false
+}
+
+variable "protected_key_admin_principal_arns" {
+  type        = list(string)
+  description = "When set, deny key policy changes, deletion scheduling, disabling, rotation changes, grant revocation, and alias changes to every principal except these (matched on aws:PrincipalArn, wildcards allowed). Must include the role that applies this module, or later policy updates fail the AWS lockout safety check."
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.protected_key_admin_principal_arns : can(regex("^arn:aws(-us-gov|-cn|-iso|-iso-b|-iso-e|-iso-f)?:iam::[0-9]{12}:(root|(role|user)/[!-~]*[A-Za-z0-9+=,.@_*-])$", arn))])
+    error_message = "Every entry in protected_key_admin_principal_arns must be an account root, role, or user ARN with a 12-digit account ID. Role and user paths may use * wildcards."
+  }
+}
+
 ################################################################################
 # Tags
 ################################################################################

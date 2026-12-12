@@ -3,8 +3,8 @@ definition:
   name: AWS KMS Key
   description: Creates a regional symmetric AWS KMS encryption key and stable alias.
 release:
-  version: 0.2.1
-  description: 'Lock the AWS provider to 6.69.1 (from 6.69.0), fixing plans that failed with `bufio.Scanner: token too long` on large AWS responses (e.g. Lambda functions with many published versions).'
+  version: 0.3.0
+  description: Limit a key to use through chosen AWS services and restrict who can change, disable, or delete it, overriding broad IAM administrator access.
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -35,6 +35,33 @@ module:
           pattern: "^arn:aws(-us-gov|-cn|-iso|-iso-b|-iso-e|-iso-f)?:iam::[0-9]{12}:(root|(role|user)/[!-~]*[A-Za-z0-9+=,.@_-])$"
       placeholder: arn:aws:iam::123456789012:role/application
       type: string_array
+    - add_button_label: Add service
+      default: []
+      description: AWS services allowed to use the key on behalf of principals in this account, such as rds.us-east-1.amazonaws.com.
+      id: key_use_via_services
+      label: Allowed services
+      patterns:
+        - message: Use a regional service endpoint such as rds.us-east-1.amazonaws.com.
+          pattern: ^[a-z0-9-]+\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$
+      placeholder: rds.us-east-1.amazonaws.com
+      type: string_array
+    - collapsible: true
+      default: false
+      description: Deny direct encrypt, decrypt, and data-key requests unless they come through an allowed service or a key user principal. Overrides IAM policies, including administrator access.
+      id: deny_key_use_outside_via_services
+      label: Restrict use to allowed services
+      type: boolean
+    - add_button_label: Add protected administrator
+      collapsible: true
+      default: []
+      description: When set, only these principals can change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, or change its aliases. Include the role Ravion applies this module with. Wildcards are allowed.
+      id: protected_key_admin_principal_arns
+      label: Protected administrator principal ARNs
+      patterns:
+        - message: Use an account root, role, or user ARN with a 12-digit account ID. Role and user paths may use * wildcards.
+          pattern: "^arn:aws(-us-gov|-cn|-iso|-iso-b|-iso-e|-iso-f)?:iam::[0-9]{12}:(root|(role|user)/[!-~]*[A-Za-z0-9+=,.@_*-])$"
+      placeholder: arn:aws:iam::123456789012:role/key-admin
+      type: string_array
     - $include: ../../partials/inputs/misc-section.yml
     - $include: ../../partials/inputs/tags.yml
     - $include: ../../partials/inputs/terraform-settings.yml
@@ -48,6 +75,9 @@ module:
       terraform_variables:
         ...overrides: << module.input.advanced_terraform_variables >>
         key_user_role_arns: << module.input.key_user_role_arns || [] >>
+        key_use_via_services: << module.input.key_use_via_services || [] >>
+        deny_key_use_outside_via_services: << module.input.deny_key_use_outside_via_services || false >>
+        protected_key_admin_principal_arns: << module.input.protected_key_admin_principal_arns || [] >>
         name: << module.input.name >>
         region: << module.input.aws_region >>
         tags:
@@ -87,6 +117,17 @@ module:
 
     Key user principal ARNs grants the selected account roots, IAM roles, or IAM users permission to encrypt, decrypt, re-encrypt, generate data keys, and describe the key. Keep the list as narrow as possible.
 
+    Allowed services lets principals in this account use the key only through the listed AWS services, the same shape as AWS-managed service keys such as `aws/rds`. Use it for keys that encrypt a service's storage, such as an Aurora cluster.
+
+    ## Hardening the key
+
+    The account root statement delegates the key to IAM, so any principal with broad IAM permissions, such as administrator access, can use or delete the key. Two options add explicit denies, which override IAM:
+
+    - **Restrict use to allowed services** denies direct encrypt, decrypt, and data-key requests unless they come through an allowed service, from an AWS service using its grant, or from a key user principal. Services that encrypt storage keep working, while people and roles cannot decrypt with the key directly.
+    - **Protected administrator principal ARNs** lets only the listed principals change the key policy, disable the key, schedule its deletion, turn off rotation, revoke grants, or change aliases.
+
+    Both options can lock out access if they are wrong. Include the role Ravion applies this module with in the protected list: AWS rejects a policy update that would stop the caller from updating the policy again, so a missing apply role fails the apply instead of locking the key. Before restricting use, list every service the key's resources rely on, such as `backup.<region>.amazonaws.com` for AWS Backup copies, and try the policy on a test key and resource first.
+
     The account root principal remains in the key policy with `kms:*`, following the AWS pattern that allows IAM policies in the account to delegate administration. A principal may require both a key policy grant and an IAM identity policy, depending on how access is managed in the account.
 
     ## Configuration
@@ -97,6 +138,9 @@ module:
     | Region | Yes | None | AWS Region where the key is created. |
     | Key name | Yes | Project, environment, and module given IDs | Used for the alias, generated description, and tags. |
     | Key user principal ARNs | No | Empty list | Principals granted encryption and data-key operations. |
+    | Allowed services | No | Empty list | AWS services allowed to use the key for principals in this account. |
+    | Restrict use to allowed services | No | Off | Denies direct cryptographic use outside the allowed services and key users. |
+    | Protected administrator principal ARNs | No | Empty list | Only these principals can change, disable, or delete the key. |
     | Tags | No | Standard Ravion tags | Additional tags merged with Ravion ownership and identity tags. |
     | Terraform execution environment | No | None | Optional runner environment override. |
     | OpenTofu version override | No | Environment default | Optional OpenTofu version override. |

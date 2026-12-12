@@ -107,6 +107,9 @@ module "kms" {
 | `key_user_role_arns`          | Principals permitted to use the key for the cryptographic operations matching `key_usage` (e.g. Encrypt/Decrypt for `ENCRYPT_DECRYPT`, Verify/GetPublicKey for `SIGN_VERIFY`, VerifyMac for `GENERATE_VERIFY_MAC`, DeriveSharedSecret for `KEY_AGREEMENT`).                                                                                                  | `list(string)` | `[]`                  | no       |
 | `signer_role_arns`            | Principals permitted to call `kms:Sign` (for `SIGN_VERIFY` keys) or `kms:GenerateMac` (for `GENERATE_VERIFY_MAC` keys). Granted alongside `kms:DescribeKey` and `kms:GetPublicKey` so signers can self-introspect. Ignored when `key_usage` does not support signing.                                                                                       | `list(string)` | `[]`                  | no       |
 | `public_key_reader_role_arns` | Principals permitted to call `kms:GetPublicKey` and `kms:DescribeKey` only. Explicitly **does not** grant `kms:Sign` or `kms:Verify`, so a compromised reader cannot forge or validate signatures. Useful for JWKS-publisher style workloads.                                                                                                               | `list(string)` | `[]`                  | no       |
+| `key_use_via_services` | Service endpoints (e.g. `rds.us-east-1.amazonaws.com`) through which principals in this account may use the key (`kms:ViaService`). Adds `AllowKeyUseViaServices`. `ENCRYPT_DECRYPT` keys only. | `list(string)` | `[]` | no |
+| `deny_key_use_outside_via_services` | Adds `DenyKeyUseOutsideViaServices`: denies Encrypt / Decrypt / ReEncrypt* / GenerateDataKey* unless the request comes through `key_use_via_services`, from an AWS service principal using its grant, or from a `key_user_role_arns` principal. Requires `key_use_via_services`. | `bool` | `false` | no |
+| `protected_key_admin_principal_arns` | Adds `DenyKeyAdministrationExceptProtected`: only these principals (`aws:PrincipalArn`, wildcards allowed) may PutKeyPolicy, ScheduleKeyDeletion, DisableKey, DisableKeyRotation, RevokeGrant, or create, update, or delete aliases. Must include the role that applies this module. | `list(string)` | `[]` | no |
 | `tags`                        | Extra tags applied to both the key and the alias.                                                                                                                                                                                                                                                                                                            | `map(string)`  | `{}`                  | no       |
 
 ## Outputs
@@ -130,13 +133,36 @@ Every resource receives:
 
 ## Key policy shape
 
-The key policy is built from up to five statements:
+The key policy is built from up to eight statements:
 
 1. `EnableIAMUserPermissions` — always present. Grants `arn:aws:iam::<account>:root` full KMS access. Standard AWS KMS pattern; without it the key becomes unmanageable via IAM.
 2. `AllowKeyAdministration` — present iff `key_administrator_role_arns` is non-empty. Administrative actions only, no cryptographic operations.
 3. `AllowKeyUse` — present iff `key_user_role_arns` is non-empty. Actions match `key_usage`.
 4. `AllowSign` — present iff `signer_role_arns` is non-empty **and** `key_usage` supports signing (`SIGN_VERIFY` or `GENERATE_VERIFY_MAC`).
 5. `AllowPublicKeyRead` — present iff `public_key_reader_role_arns` is non-empty. Grants `kms:GetPublicKey` + `kms:DescribeKey` only.
+6. `AllowKeyUseViaServices` — present iff `key_use_via_services` is non-empty. Lets principals in this account use the key (including `kms:CreateGrant`) only through the listed services, like AWS-managed service keys.
+7. `DenyKeyUseOutsideViaServices` — present iff `deny_key_use_outside_via_services` is true. An explicit deny on direct cryptographic use that overrides IAM, including the root statement's delegation. AWS service principals using their grants and `key_user_role_arns` principals are exempt; grant creation is not denied.
+8. `DenyKeyAdministrationExceptProtected` — present iff `protected_key_admin_principal_arns` is non-empty. Denies destructive and policy-changing actions to everyone else; AWS service principals are exempt so services can retire their grants.
+
+### Hardening a storage key
+
+For a key that only encrypts a service's storage (for example an Aurora cluster), combine 6–8:
+
+```hcl
+module "db_key" {
+  source = "../../security/kms"
+
+  name                              = "app-db"
+  key_use_via_services              = ["rds.us-east-1.amazonaws.com"]
+  deny_key_use_outside_via_services = true
+  protected_key_admin_principal_arns = [
+    aws_iam_role.terraform_apply.arn,
+    "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_KeyAdmin_*",
+  ]
+}
+```
+
+A wrong deny can cut a service off from its key, so test the policy on a non-production key and resource first, and list every service the resource relies on (for example `backup.<region>.amazonaws.com` for AWS Backup copies). If the applying role is missing from `protected_key_admin_principal_arns`, AWS's policy lockout safety check rejects the update and the apply fails before anything changes.
 
 ## Rotation
 

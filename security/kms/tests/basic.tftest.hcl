@@ -582,3 +582,198 @@ run "name_too_long_rejected" {
     var.name,
   ]
 }
+
+################################################################################
+# Service-scoped use and hardened statements
+################################################################################
+
+run "hardened_statements_absent_by_default" {
+  command = plan
+
+  assert {
+    condition = length(setintersection(
+      [for s in jsondecode(aws_kms_key.this.policy).Statement : s.Sid],
+      ["AllowKeyUseViaServices", "DenyKeyUseOutsideViaServices", "DenyKeyAdministrationExceptProtected"],
+    )) == 0
+    error_message = "Hardened statements must not render unless configured, so existing keys plan no policy change"
+  }
+}
+
+run "via_service_allow_statement" {
+  command = plan
+
+  variables {
+    key_use_via_services = ["rds.us-east-1.amazonaws.com"]
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "AllowKeyUseViaServices"][0].Condition.StringEquals["kms:ViaService"] == ["rds.us-east-1.amazonaws.com"]
+    error_message = "AllowKeyUseViaServices must scope use to the listed services"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "AllowKeyUseViaServices"][0].Condition.StringEquals["kms:CallerAccount"] == "123456789012"
+    error_message = "AllowKeyUseViaServices must be limited to callers in the key's account"
+  }
+
+  assert {
+    condition = contains([for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "AllowKeyUseViaServices"][0].Action, "kms:CreateGrant")
+    error_message = "AllowKeyUseViaServices must let the service create grants"
+  }
+
+  assert {
+    condition = !contains(
+      [for s in jsondecode(aws_kms_key.this.policy).Statement : s.Sid],
+      "DenyKeyUseOutsideViaServices",
+    )
+    error_message = "The deny statement must stay opt-in"
+  }
+}
+
+run "deny_key_use_outside_via_services" {
+  command = plan
+
+  variables {
+    key_use_via_services              = ["rds.us-east-1.amazonaws.com", "backup.us-east-1.amazonaws.com"]
+    deny_key_use_outside_via_services = true
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Effect == "Deny"
+    error_message = "DenyKeyUseOutsideViaServices must be a Deny"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Condition.StringNotEquals["kms:ViaService"] == ["rds.us-east-1.amazonaws.com", "backup.us-east-1.amazonaws.com"]
+    error_message = "The deny must exempt calls made through the listed services"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Condition.BoolIfExists["aws:PrincipalIsAWSService"] == "false"
+    error_message = "The deny must exempt AWS service principals using their grants"
+  }
+
+  assert {
+    condition = !contains([for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Action, "kms:CreateGrant")
+    error_message = "The deny must not block grant creation"
+  }
+
+  assert {
+    condition = !can([for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Condition.ArnNotLike)
+    error_message = "Without key users the deny applies to every principal"
+  }
+}
+
+run "deny_key_use_exempts_key_users" {
+  command = plan
+
+  variables {
+    key_use_via_services              = ["rds.us-east-1.amazonaws.com"]
+    deny_key_use_outside_via_services = true
+    key_user_role_arns                = ["arn:aws:iam::123456789012:role/application"]
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyUseOutsideViaServices"][0].Condition.ArnNotLike["aws:PrincipalArn"] == ["arn:aws:iam::123456789012:role/application"]
+    error_message = "Key users must stay able to use the key directly"
+  }
+}
+
+run "deny_without_via_services_rejected" {
+  command = plan
+
+  variables {
+    deny_key_use_outside_via_services = true
+  }
+
+  expect_failures = [
+    aws_kms_key.this,
+  ]
+}
+
+run "via_services_require_encrypt_decrypt" {
+  command = plan
+
+  variables {
+    key_spec             = "HMAC_256"
+    key_usage            = "GENERATE_VERIFY_MAC"
+    key_use_via_services = ["rds.us-east-1.amazonaws.com"]
+  }
+
+  expect_failures = [
+    aws_kms_key.this,
+  ]
+}
+
+run "invalid_via_service_rejected" {
+  command = plan
+
+  variables {
+    key_use_via_services = ["rds"]
+  }
+
+  expect_failures = [
+    var.key_use_via_services,
+  ]
+}
+
+run "protected_key_administration" {
+  command = plan
+
+  variables {
+    protected_key_admin_principal_arns = [
+      "arn:aws:iam::123456789012:role/terraform-apply",
+      "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_*",
+    ]
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Effect == "Deny"
+    error_message = "DenyKeyAdministrationExceptProtected must be a Deny"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+      s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Condition.ArnNotLike["aws:PrincipalArn"] == [
+      "arn:aws:iam::123456789012:role/terraform-apply",
+      "arn:aws:iam::123456789012:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_*",
+    ]
+    error_message = "Only the protected principals may administer the key"
+  }
+
+  assert {
+    condition = length(setsubtract(
+      ["kms:PutKeyPolicy", "kms:ScheduleKeyDeletion", "kms:DisableKey", "kms:DisableKeyRotation", "kms:RevokeGrant", "kms:DeleteAlias"],
+      [for s in jsondecode(aws_kms_key.this.policy).Statement : s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Action,
+    )) == 0
+    error_message = "The deny must cover policy changes, deletion, disabling, rotation, grant revocation and alias removal"
+  }
+
+  assert {
+    condition = [for s in jsondecode(aws_kms_key.this.policy).Statement :
+    s if s.Sid == "DenyKeyAdministrationExceptProtected"][0].Condition.BoolIfExists["aws:PrincipalIsAWSService"] == "false"
+    error_message = "The deny must exempt AWS service principals"
+  }
+}
+
+run "invalid_protected_admin_rejected" {
+  command = plan
+
+  variables {
+    protected_key_admin_principal_arns = ["terraform-apply"]
+  }
+
+  expect_failures = [
+    var.protected_key_admin_principal_arns,
+  ]
+}
