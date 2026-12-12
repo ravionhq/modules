@@ -43,11 +43,16 @@ variable "attributes" {
     name = string
     type = string
   }))
-  description = "List of attribute definitions. Each must have name and type (S=String, N=Number, B=Binary). Only attributes referenced by the table or an index should be listed."
+  description = "List of attribute definitions. Each must have name and type (S=String, N=Number, B=Binary). List every attribute that the table or an index uses as a key."
 
   validation {
     condition     = length(var.attributes) >= 1
     error_message = "At least one attribute must be defined."
+  }
+
+  validation {
+    condition     = length(distinct([for a in var.attributes : a.name])) == length(var.attributes)
+    error_message = "Each attribute name must be listed once, with one type."
   }
 
   validation {
@@ -118,8 +123,13 @@ variable "global_secondary_indexes" {
     read_capacity      = optional(number)
     write_capacity     = optional(number)
   }))
-  description = "List of global secondary indexes. projection_type must be ALL, KEYS_ONLY, or INCLUDE (INCLUDE requires non_key_attributes)."
+  description = "List of global secondary indexes, each created as its own resource so indexes can be added, changed, and removed later. projection_type must be ALL, KEYS_ONLY, or INCLUDE (INCLUDE requires non_key_attributes). On a PROVISIONED table, read_capacity and write_capacity default to the table's capacity."
   default     = []
+
+  validation {
+    condition     = length(distinct([for gsi in var.global_secondary_indexes : gsi.name])) == length(var.global_secondary_indexes)
+    error_message = "Each global_secondary_indexes name must be unique."
+  }
 
   validation {
     condition     = alltrue([for gsi in var.global_secondary_indexes : contains(["ALL", "KEYS_ONLY", "INCLUDE"], gsi.projection_type)])
@@ -415,7 +425,7 @@ variable "timeouts" {
     update = optional(string)
     delete = optional(string)
   })
-  description = "Custom timeouts for create, update, and delete operations (e.g., \"30m\")."
+  description = "Custom timeouts for create, update, and delete operations on the table and each global secondary index (e.g., \"30m\")."
   default     = {}
 }
 

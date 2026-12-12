@@ -197,6 +197,11 @@ jobs:
               tofu -chdir=database/clickhouse init -backend=false
               tofu -chdir=database/clickhouse test
 
+          - name: DynamoDB module
+            run: |
+              tofu -chdir=database/dynamodb init -backend=false
+              tofu -chdir=database/dynamodb test
+
           - name: WAF module
             run: |
               tofu -chdir=security/waf init -backend=false

@@ -31,7 +31,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `containers/` | `ecr`             | Private ECR repositories with scan on push, default image cleanup, optional KMS encryption, and cross-account pull/push access (includes the `rvn-aws-ecr` module definition) | v1.0.0  |
 | `database/`   | `aurora`          | AWS Aurora clusters with storage capacity and read/write IOPS alarms (MySQL, PostgreSQL, Serverless v2, Global Database) (includes `rvn-aurora` module definition) | v1.1.0  |
 | `database/`   | `clickhouse`      | Self-hosted replicated ClickHouse on EKS with ClickHouse Keeper, generated users in Secrets Manager, scheduled S3 backups, an S3 cold tier, Prometheus metrics and optional TLS from cert-manager (includes organization-only `rvn-aws-clickhouse` module definition) | Unreleased |
-| `database/`   | `dynamodb`        | AWS DynamoDB tables                                                    | v1.0.0  |
+| `database/`   | `dynamodb`        | AWS DynamoDB tables with on-demand or autoscaled provisioned capacity, secondary indexes, streams, and throttle alarms (includes `rvn-dynamodb` module definition) | v1.0.0  |
 | `database/`   | `planetscale_vitess` | PlanetScale MySQL with saved integrations, organization-specific regions and cluster sizes including Metal NVMe, and short-lived runner credentials, standard Terraform pipeline defaults and shared advanced settings, automatic default-keyspace adoption after creation, in-place resizing, configurable replicas and credential CIDRs, and advanced VTGate/backup controls (includes organization-only `rvn-planetscale-vitess` module definition) | Unreleased |
 | `database/`   | `rds`             | AWS RDS instances with free storage and read/write IOPS alarms          | v1.1.0  |
 | `database/`   | `rds-proxy`       | AWS RDS Proxy for connection pooling in front of RDS instances or Aurora clusters (standalone or via the `rds`/`aurora` modules) (includes `rvn-rds-proxy` module definition) | v1.0.0  |
@@ -82,6 +82,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-aws-secret` | AWS Secret | v1.1.1 | `security/secret/` |
 | `rvn-aws-static` | Static Hosting | v1.10.0 | `hosting/static_site/` |
 | `rvn-cloudfront` | CloudFront CDN | v1.10.0 | `cdn/cloudfront/` |
+| `rvn-dynamodb` | DynamoDB Table | v0.1.0 | `database/dynamodb/` |
 | `rvn-ec2-service` | EC2 Service | v2.7.1 | `compute/ec2_service/` |
 | `rvn-ecs-cluster` | ECS Cluster | v2.6.0 | `compute/ecs_cluster/` |
 | `rvn-ecs-jobs` | ECS Jobs | v1.0.0 | `compute/ecs_service/` |
