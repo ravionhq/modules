@@ -394,11 +394,49 @@ run "gateway_api_keeps_legacy_alb_until_gateway_dns_ready" {
   }
 }
 
+run "gateway_address_alone_keeps_custom_only_service_unchanged" {
+  command = plan
+
+  variables {
+    gateway_api_enabled   = true
+    gateway_alb_dns_name  = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
+    gateway_alb_zone_id   = "Z35SXDOTRQ7X7G"
+    ravion_domain_enabled = false
+    domains               = ["www.example.com"]
+    ravion_aws_account_id = "aws_testaccount"
+  }
+
+  assert {
+    condition     = ravion_domain.custom["www.example.com"].target_dns_name == var.cluster_alb_dns_name && length(aws_lb_target_group.this) == 1 && length(aws_lb_listener_rule.ravion) == 1 && ravion_aws_acm_certificate.svc[0].target_arn == var.cluster_https_listener_arn
+    error_message = "An ALB address alone must not move DNS or remove the legacy backend, rule or certificate."
+  }
+}
+
+run "gateway_cutover_keeps_custom_only_service_on_both_backends" {
+  command = plan
+
+  variables {
+    gateway_api_enabled   = true
+    gateway_routing_phase = "cutover"
+    gateway_alb_dns_name  = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
+    gateway_alb_zone_id   = "Z35SXDOTRQ7X7G"
+    ravion_domain_enabled = false
+    domains               = ["www.example.com"]
+    ravion_aws_account_id = "aws_testaccount"
+  }
+
+  assert {
+    condition     = ravion_domain.custom["www.example.com"].target_dns_name == var.gateway_alb_dns_name && length(aws_lb_target_group.this) == 1 && length(aws_lb_listener_rule.ravion) == 1 && ravion_aws_acm_certificate.svc[0].target_arn == var.cluster_https_listener_arn
+    error_message = "Switching the advertised DNS target must preserve serving TLS on the old ALB."
+  }
+}
+
 run "gateway_api_routes_custom_domain_to_gateway_and_keeps_wildcard_on_legacy" {
   command = plan
 
   variables {
     gateway_api_enabled              = true
+    gateway_routing_phase            = "retire"
     gateway_alb_dns_name             = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
     gateway_alb_zone_id              = "Z35SXDOTRQ7X7G"
     gateway_api_wildcard_dns_enabled = false
@@ -413,7 +451,7 @@ run "gateway_api_routes_custom_domain_to_gateway_and_keeps_wildcard_on_legacy" {
   }
 
   assert {
-    condition     = length(aws_lb_target_group.this) == 1 && length(local.ravion_legacy_host_headers) == 1 && local.ravion_legacy_host_headers[0] == "test-service.cluster.ravion.app"
+    condition     = length(aws_lb_target_group.this) == 1 && contains(local.ravion_legacy_host_headers, "test-service.cluster.ravion.app")
     error_message = "Wildcard-covered hostname must retain its legacy ALB rule until cluster wildcard DNS switches to Gateway API"
   }
 }
@@ -423,6 +461,7 @@ run "gateway_api_full_cutover_drops_legacy_alb_and_keeps_gateway_subnet_cidrs" {
 
   variables {
     gateway_api_enabled              = true
+    gateway_routing_phase            = "retire"
     gateway_alb_dns_name             = "gw-alb-1234567890.us-east-1.elb.amazonaws.com"
     gateway_alb_zone_id              = "Z35SXDOTRQ7X7G"
     gateway_api_wildcard_dns_enabled = true

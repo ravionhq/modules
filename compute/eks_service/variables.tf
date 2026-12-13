@@ -570,13 +570,24 @@ variable "ravion_aws_region" {
 
 variable "gateway_api_enabled" {
   type        = bool
-  description = "When true, routing and target groups are managed in-cluster by Kubernetes Gateway API (HTTPRoute + TargetGroupConfiguration) and Argo Rollouts once the Gateway ALB is provisioned."
+  description = "Prepare Gateway API routing alongside the existing ALB. This alone does not switch DNS or remove legacy targets."
   default     = false
+}
+
+variable "gateway_routing_phase" {
+  type        = string
+  description = "Prepare routes first. Select cutover after verifying the Gateway route, then retire only after DNS has switched and legacy traffic has drained."
+  default     = "prepare"
+
+  validation {
+    condition     = contains(["prepare", "cutover", "retire"], var.gateway_routing_phase)
+    error_message = "gateway_routing_phase must be prepare, cutover or retire."
+  }
 }
 
 variable "gateway_alb_dns_name" {
   type        = string
-  description = "DNS name of the Gateway-managed ALB (from eks_addons.public_gateway_alb_dns_name or private_gateway_alb_dns_name). Custom domains route here when gateway_api_enabled is true; legacy ALB routing is retained until this address is available."
+  description = "DNS name of the Gateway-managed ALB to use at cutover."
   default     = null
 }
 

@@ -12,12 +12,10 @@ locals {
 
   region = coalesce(var.region, data.aws_region.current.region)
 
-  # Gateway API routing is active only once the Gateway-managed ALB actually
-  # has a DNS address and hosted zone ID. Until then (e.g. immediately after
-  # enabling Gateway API on addons while AWS LBC provisions the ALB), keep the
-  # Terraform ALB target group and rules intact so live traffic is never dropped.
+  # An ALB address can appear before Helm installs the service's HTTPRoute.
   gateway_alb_ready = (
     var.gateway_api_enabled
+    && var.gateway_routing_phase != "prepare"
     && var.gateway_alb_dns_name != null && var.gateway_alb_dns_name != ""
     && var.gateway_alb_zone_id != null && var.gateway_alb_zone_id != ""
   )
@@ -27,11 +25,9 @@ locals {
   # keep a legacy Terraform ALB target group + rule for those hostnames.
   wildcard_needs_legacy_alb = local.ravion_managed && length(local.wildcard_covered) > 0 && !var.gateway_api_wildcard_dns_enabled
 
-  # A listener ARN is what makes this workload web-facing in Terraform-ALB mode.
-  # Worker and cron stacks pass null. In Gateway API mode, Terraform drops the
-  # legacy target group and listener rules once Gateway DNS is wired (and the
-  # cluster wildcard no longer depends on the Terraform ALB).
-  enable_load_balancer = var.listener_arn != null && (!local.gateway_alb_ready || local.wildcard_needs_legacy_alb)
+  # Keep both backends during DNS propagation, including custom-only services.
+  retire_legacy_alb    = local.gateway_alb_ready && var.gateway_routing_phase == "retire" && !local.wildcard_needs_legacy_alb
+  enable_load_balancer = var.listener_arn != null && !local.retire_legacy_alb
 
   # ELBv2 target group names allow only alphanumerics and hyphens, so the
   # underscores var.name permits (ECR repositories accept them) become hyphens

@@ -248,6 +248,24 @@ module:
         load_balancer:
           not: kubernetes_service
       type: string_array
+    - id: gateway_routing_phase
+      label: Gateway routing phase
+      type: string
+      default: prepare
+      show_when:
+        gateway_api_enabled: true
+        load_balancer:
+          not: kubernetes_service
+      values:
+        - label: Prepare routes
+          value: prepare
+          description: Deploy and test the Gateway route without changing DNS.
+        - label: Switch DNS target
+          value: cutover
+          description: Advertise the tested Gateway and keep the old ALB serving while DNS propagates.
+        - label: Retire legacy routing
+          value: retire
+          description: Remove legacy targets only after confirming DNS has switched and old connections have drained.
     - $include: ../../partials/inputs/eks-workload-build-inputs.yml
     - $include: ../../partials/inputs/eks-workload-image-inputs.yml
     - id: section_deployment
@@ -798,6 +816,7 @@ module:
           - ../../partials/stack/eks-workload-common-terraform-variables.yml
           - kubernetes_service_enabled: true
             gateway_api_enabled: '<< module.input.load_balancer != "kubernetes_service" && module.input.gateway_api_enabled == true >>'
+            gateway_routing_phase: '<< module.input.gateway_routing_phase || "prepare" >>'
             gateway_alb_dns_name: >-
               << module.input.load_balancer == "public" ? module.input.public_gateway_alb_dns_name :
               (module.input.load_balancer == "private" ? module.input.private_gateway_alb_dns_name : nil) >>
@@ -1354,6 +1373,12 @@ module:
     Use **Runtime secrets** for sensitive values, as an array of `{name, value_from}` objects - the same shape as ECS, so a service migrating from ECS Web Server carries its secret configuration unchanged. `value_from` must be a full Secrets Manager or SSM Parameter Store ARN, including the JSON-key extraction suffix when you want a single key out of a JSON secret.
 
     Ravion never reads these values. The ARNs travel to the chart as references, the chart renders an `ExternalSecret`, and the External Secrets Operator materializes the Kubernetes Secret in the cluster. No secret value reaches Ravion, the Helm values document, or the Helm release history.
+
+    ## Moving an existing service to Gateway API
+
+    1. Leave **Gateway routing phase** at `prepare`. Deploy the web service and verify each hostname against the Gateway ALB directly, including TLS, HTTP redirects and backend health. An ALB address alone does not prove the route works.
+    2. Choose `cutover` to advertise the Gateway DNS target. Update external DNS records at your provider. The old listener rules, certificates and targets stay attached. To reverse the change, return to `prepare` and restore the old DNS records.
+    3. Confirm DNS propagation and wait for the old ALB to drain, including long-lived connections. Only then select `retire`. If the service uses the cluster wildcard, legacy routing stays until the cluster wildcard also points at the Gateway. Review the destroy plan before applying it.
 
     ## Deployment
 

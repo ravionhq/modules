@@ -62,11 +62,8 @@ locals {
   # most 5 values in a single rule condition, so the host headers are split into
   # chunks of <=5 — one aws_lb_listener_rule per chunk (see below), each with its
   # own derived priority. (chunklist([], 5) == [], handled by the rule's guard.)
-  # When Gateway API routing is active, custom domains route to the Gateway ALB;
-  # legacy Terraform ALB rules stay only for wildcard-covered hostnames while
-  # the cluster wildcard still points at the Terraform ALB.
   ravion_host_headers        = local.effective_domains
-  ravion_legacy_host_headers = local.gateway_alb_ready ? (local.wildcard_needs_legacy_alb ? local.wildcard_covered : []) : local.ravion_host_headers
+  ravion_legacy_host_headers = local.retire_legacy_alb ? [] : local.ravion_host_headers
   ravion_host_header_chunks  = chunklist(local.ravion_legacy_host_headers, 5)
 
   custom_domain_target_dns_name = local.gateway_alb_ready ? var.gateway_alb_dns_name : var.cluster_alb_dns_name
@@ -113,11 +110,8 @@ resource "ravion_aws_acm_certificate" "svc" {
   module_instance_id = var.module_instance_id
   aws_account_id     = var.ravion_aws_account_id
   aws_region         = coalesce(var.ravion_aws_region, local.region)
-  # When Gateway API routing is active, AWS Load Balancer Controller
-  # auto-discovers matching ACM certificates from HTTPRoute hostnames, so
-  # target_arn is omitted. Before the Gateway ALB is ready, keep attaching to
-  # the Terraform ALB HTTPS listener so custom domains keep serving TLS.
-  target_arn = local.gateway_alb_ready ? null : var.cluster_https_listener_arn
+  # Cached DNS answers still need the certificate on the legacy listener.
+  target_arn = local.retire_legacy_alb ? null : var.cluster_https_listener_arn
 
   lifecycle {
     precondition {
