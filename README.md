@@ -8,6 +8,8 @@ This repository contains reusable infrastructure modules designed for enterprise
 
 ### Compatibility
 
+Each module also pins its own minimum versions in its `versions.tf`.
+
 - **OpenTofu**: >= 1.10.0
 - **Terraform**: >= 1.5.0
 
