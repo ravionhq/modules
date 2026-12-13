@@ -5,36 +5,26 @@ definition:
   description: Manages a tailnet's policy file (access rules, groups, tag owners, SSH rules and tests) as code, so every access change is reviewed and recorded.
 release:
   version: 0.1.0
-  description: Add the Tailscale policy file module. It adopts the live policy on the first run and applies HuJSON policies with an OAuth client read from Secrets Manager or Parameter Store.
+  description: Add the Tailscale policy file module. It adopts the live policy on the first run and applies HuJSON policies with Tailscale credentials passed as environment variables.
 module:
   inputs:
     - id: section_tailscale
-      label: Tailscale OAuth client
+      label: Tailscale credentials
       type: section
-    - id: oauth_client_id
-      label: OAuth client ID
-      description: Reference to the client ID in Secrets Manager or Parameter Store. The client needs the policy_file scope and decides which tailnet is managed.
+    - id: env_variables
+      label: Environment variables
+      description: Passed to OpenTofu, where the Tailscale provider reads its credentials. Set TAILSCALE_OAUTH_CLIENT_ID and TAILSCALE_OAUTH_CLIENT_SECRET for an OAuth client with the policy_file scope; the client decides which tailnet is managed. Use from_secrets_manager or from_parameter_store references so the values never appear in the configuration or in state.
       type: object
       required: true
       placeholder: |-
-        {
-          "from_secrets_manager": {
-            "key": "tailscale-policy",
-            "json_key": "TAILSCALE_OAUTH_CLIENT_ID"
-          }
-        }
-    - id: oauth_client_secret
-      label: OAuth client secret
-      description: Reference to the client secret in Secrets Manager or Parameter Store.
-      type: object
-      required: true
-      placeholder: |-
-        {
-          "from_secrets_manager": {
-            "key": "tailscale-policy",
-            "json_key": "TAILSCALE_OAUTH_CLIENT_SECRET"
-          }
-        }
+        TAILSCALE_OAUTH_CLIENT_ID:
+          from_secrets_manager:
+            key: tailscale-policy
+            json_key: TAILSCALE_OAUTH_CLIENT_ID
+        TAILSCALE_OAUTH_CLIENT_SECRET:
+          from_secrets_manager:
+            key: tailscale-policy
+            json_key: TAILSCALE_OAUTH_CLIENT_SECRET
     - id: section_policy
       label: Policy file
       type: section
@@ -88,9 +78,7 @@ module:
           tool: opentofu
           tool_version: << module.input.opentofu_version || defaults.opentofu_version >>
           execution_environment_id: << module.input.execution_environment_id >>
-          environment_variables:
-            TAILSCALE_OAUTH_CLIENT_ID: << module.input.oauth_client_id >>
-            TAILSCALE_OAUTH_CLIENT_SECRET: << module.input.oauth_client_secret >>
+          environment_variables: << module.input.env_variables >>
           terraform_variables:
             ...overrides: << module.input.advanced_terraform_variables >>
             policy: << module.input.policy >>
@@ -111,7 +99,7 @@ module:
     ## Before you start
 
     1. In the Tailscale admin console, create an OAuth client with the **policy_file** scope (write). The client's tailnet is the one this module manages.
-    2. Store its client ID and secret in AWS Secrets Manager or Parameter Store in the execution environment's account.
+    2. Store its client ID and secret in AWS Secrets Manager or Parameter Store in the execution environment's account, and reference them from **Environment variables** as `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET`.
     3. Copy the current policy from the admin console's Access controls page into **Policy**, then make your changes.
 
     ## Behavior
@@ -129,8 +117,7 @@ module:
 
     | Setting | Required | Default | Notes |
     | --- | --- | --- | --- |
-    | OAuth client ID | Yes | None | Secrets Manager or Parameter Store reference. |
-    | OAuth client secret | Yes | None | Secrets Manager or Parameter Store reference. |
+    | Environment variables | Yes | None | `TAILSCALE_OAUTH_CLIENT_ID` and `TAILSCALE_OAUTH_CLIENT_SECRET`, as Secrets Manager or Parameter Store references. Other `TAILSCALE_*` provider settings can be added here. |
     | Policy | Yes | None | The complete policy file in HuJSON. |
     | Reset on destroy | No | Off | Restores the default allow-all policy on destroy. |
     | Terraform execution environment | Yes | Environment default | Needs outbound HTTPS to the Tailscale API. |
