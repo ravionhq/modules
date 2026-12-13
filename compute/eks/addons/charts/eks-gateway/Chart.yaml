@@ -1,0 +1,5 @@
+apiVersion: v2
+name: eks-gateway
+description: Provisions shared AWS Load Balancer Controller v3 GatewayClass, LoadBalancerConfiguration, and Gateway resources for progressive EKS web workloads.
+type: application
+version: 0.1.0

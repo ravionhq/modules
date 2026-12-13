@@ -27,9 +27,12 @@ data "aws_lb" "attached" {
 
 # The load balancer's subnets, so a workload's ingress allow-list can admit the
 # load balancer nodes (health checks and forwarded requests) by CIDR without
-# opening the whole VPC.
+# opening the whole VPC. Includes Gateway ALB subnets when Gateway API is on.
 data "aws_subnet" "load_balancer" {
-  for_each = local.enable_load_balancer ? data.aws_lb.attached[0].subnets : toset([])
+  for_each = toset(concat(
+    local.enable_load_balancer ? tolist(data.aws_lb.attached[0].subnets) : [],
+    var.gateway_api_enabled ? var.gateway_subnet_ids : [],
+  ))
 
   id = each.value
 }

@@ -2353,3 +2353,65 @@ variable "ravion_aws_region" {
   description = "AWS region the cluster wildcard cert lives in. Defaults to the module region."
   default     = null
 }
+
+################################################################################
+# Progressive Delivery (Kubernetes Gateway API + Argo Rollouts)
+################################################################################
+
+variable "gateway_api_enabled" {
+  type        = bool
+  description = "Install Kubernetes Gateway API standard CRDs, enable ALBGatewayAPI on AWS Load Balancer Controller v3, and provision shared public/private Gateway resources."
+  default     = false
+}
+
+variable "gateway_api_namespace" {
+  type        = string
+  description = "Kubernetes namespace for shared Gateway API Gateway and LoadBalancerConfiguration resources."
+  default     = "eks-gateway"
+
+  validation {
+    condition     = length(trimspace(var.gateway_api_namespace)) > 0
+    error_message = "The gateway_api_namespace must not be empty."
+  }
+}
+
+variable "gateway_api_cluster_domain_routing_enabled" {
+  type        = bool
+  description = "Route the cluster's Ravion-managed wildcard domain (*.<apex>) to the Gateway-managed ALB instead of the Terraform-managed shared ALB. Keep false while legacy services still depend on the Terraform ALB, then enable once the Gateway ALB is provisioned."
+  default     = false
+}
+
+variable "argo_rollouts_enabled" {
+  type        = bool
+  description = "Install Argo Rollouts with the Gateway API traffic router plugin for blue/green, canary, and linear progressive delivery."
+  default     = false
+}
+
+variable "argo_rollouts_namespace" {
+  type        = string
+  description = "Kubernetes namespace where Argo Rollouts is installed."
+  default     = "argo-rollouts"
+
+  validation {
+    condition     = length(trimspace(var.argo_rollouts_namespace)) > 0
+    error_message = "The argo_rollouts_namespace must not be empty."
+  }
+}
+
+variable "argo_rollouts_chart_version" {
+  type        = string
+  description = "Helm chart version for argo-rollouts from https://argoproj.github.io/argo-helm."
+  default     = "2.39.5"
+}
+
+variable "argo_rollouts_gateway_api_plugin_image" {
+  type        = string
+  description = "Container image used by the Argo Rollouts init container to provide the Gateway API traffic router plugin binary."
+  default     = "ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.5.0"
+}
+
+variable "argo_rollouts_helm_values" {
+  type        = list(string)
+  description = "Additional YAML values documents passed to the argo-rollouts Helm release."
+  default     = []
+}

@@ -567,3 +567,44 @@ variable "ravion_aws_region" {
   description = "AWS region the per-service cert lives in. Defaults to the module region."
   default     = null
 }
+
+variable "gateway_api_enabled" {
+  type        = bool
+  description = "Prepare Gateway API routing alongside the existing ALB. This alone does not switch DNS or remove legacy targets."
+  default     = false
+}
+
+variable "gateway_routing_phase" {
+  type        = string
+  description = "Prepare routes first. Select cutover after verifying the Gateway route, then retire only after DNS has switched and legacy traffic has drained."
+  default     = "prepare"
+
+  validation {
+    condition     = contains(["prepare", "cutover", "retire"], var.gateway_routing_phase)
+    error_message = "gateway_routing_phase must be prepare, cutover or retire."
+  }
+}
+
+variable "gateway_alb_dns_name" {
+  type        = string
+  description = "DNS name of the Gateway-managed ALB to use at cutover."
+  default     = null
+}
+
+variable "gateway_alb_zone_id" {
+  type        = string
+  description = "Route 53 hosted zone ID of the Gateway-managed ALB (from eks_addons.public_gateway_alb_zone_id or private_gateway_alb_zone_id)."
+  default     = null
+}
+
+variable "gateway_api_wildcard_dns_enabled" {
+  type        = bool
+  description = "True when the cluster's Ravion-managed wildcard domain (*.<apex>) points at the Gateway-managed ALB (from eks_addons.gateway_api_cluster_domain_routing_enabled). While false, wildcard-covered service domains keep their legacy Terraform ALB rule so traffic never blackholes."
+  default     = false
+}
+
+variable "gateway_subnet_ids" {
+  type        = list(string)
+  description = "Subnet IDs of the Gateway-managed ALB, looked up so load_balancer_subnet_cidr_blocks keeps admitting Gateway health checks and forwarded requests in the workload's NetworkPolicy."
+  default     = []
+}

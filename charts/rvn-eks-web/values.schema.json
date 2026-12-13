@@ -582,6 +582,195 @@
           }
         }
       }
+    },
+    "rollout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "rolling",
+            "blue_green",
+            "canary",
+            "linear"
+          ]
+        },
+        "bakeTimeMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        },
+        "canary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "percent": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "bakeTimeMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1440
+            }
+          }
+        },
+        "linear": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stepPercentage": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "stepBakeTimeMinutes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1440
+            }
+          }
+        },
+        "pauseStages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "stage": {
+                "type": "string"
+              },
+              "timeoutInMinutes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "timeout_in_minutes": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "timeoutAction": {
+                "type": "string"
+              },
+              "timeout_action": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "parentName": {
+          "type": "string"
+        },
+        "parentNamespace": {
+          "type": "string"
+        },
+        "hostnames": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pathPrefixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "previewQueryParam": {
+          "type": "string"
+        },
+        "previewQueryValue": {
+          "type": "string"
+        },
+        "targetGroup": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "type": "string"
+            },
+            "deregistrationDelaySeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3600
+            },
+            "slowStartSeconds": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 900
+            },
+            "healthCheck": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "matcher": {
+                  "type": "string"
+                },
+                "intervalSeconds": {
+                  "type": "integer",
+                  "minimum": 5,
+                  "maximum": 300
+                },
+                "timeoutSeconds": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 120
+                },
+                "healthyThresholdCount": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 10
+                },
+                "unhealthyThresholdCount": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 10
+                }
+              }
+            },
+            "stickiness": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "lb_cookie",
+                    "app_cookie"
+                  ]
+                },
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 604800
+                },
+                "cookieName": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [

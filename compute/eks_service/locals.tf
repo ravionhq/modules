@@ -12,12 +12,22 @@ locals {
 
   region = coalesce(var.region, data.aws_region.current.region)
 
-  # A listener ARN is what makes this workload web-facing. Worker and cron
-  # stacks pass null, and the target group, listener rule, and load balancer
-  # lookup all drop out, leaving only the optional ECR repository and Fargate
-  # profile. This mirrors compute/ecs_service, where a nullable
-  # load_balancer_attachment gates the same objects.
-  enable_load_balancer = var.listener_arn != null
+  # An ALB address can appear before Helm installs the service's HTTPRoute.
+  gateway_alb_ready = (
+    var.gateway_api_enabled
+    && var.gateway_routing_phase != "prepare"
+    && var.gateway_alb_dns_name != null && var.gateway_alb_dns_name != ""
+    && var.gateway_alb_zone_id != null && var.gateway_alb_zone_id != ""
+  )
+
+  # Wildcard-covered domains (<leaf>.<apex>) resolve through the cluster's
+  # *.<apex> ALIAS. Until the cluster wildcard switches to the Gateway ALB,
+  # keep a legacy Terraform ALB target group + rule for those hostnames.
+  wildcard_needs_legacy_alb = local.ravion_managed && length(local.wildcard_covered) > 0 && !var.gateway_api_wildcard_dns_enabled
+
+  # Keep both backends during DNS propagation, including custom-only services.
+  retire_legacy_alb    = local.gateway_alb_ready && var.gateway_routing_phase == "retire" && !local.wildcard_needs_legacy_alb
+  enable_load_balancer = var.listener_arn != null && !local.retire_legacy_alb
 
   # ELBv2 target group names allow only alphanumerics and hyphens, so the
   # underscores var.name permits (ECR repositories accept them) become hyphens
@@ -59,9 +69,11 @@ locals {
     [for value in condition.values : value if !strcontains(value, "*")]
     if condition.type == "host-header"
   ])
-  load_balancer_scheme       = local.enable_load_balancer ? lower(data.aws_lb_listener.attached[0].protocol) : null
-  load_balancer_host         = local.enable_load_balancer ? (length(local.effective_domains) > 0 ? local.effective_domains[0] : (length(local.load_balancer_host_rules) > 0 ? local.load_balancer_host_rules[0] : data.aws_lb.attached[0].dns_name)) : null
+  load_balancer_dns_name     = local.gateway_alb_ready ? var.gateway_alb_dns_name : one(data.aws_lb.attached[*].dns_name)
+  load_balancer_zone_id      = local.gateway_alb_ready ? var.gateway_alb_zone_id : one(data.aws_lb.attached[*].zone_id)
+  load_balancer_scheme       = local.enable_load_balancer ? lower(data.aws_lb_listener.attached[0].protocol) : (local.gateway_alb_ready ? (var.cluster_https_listener_arn != null && var.cluster_https_listener_arn != "" ? "https" : "http") : null)
+  load_balancer_host         = (local.enable_load_balancer || local.gateway_alb_ready) ? (length(local.effective_domains) > 0 ? local.effective_domains[0] : (length(local.load_balancer_host_rules) > 0 ? local.load_balancer_host_rules[0] : local.load_balancer_dns_name)) : null
   load_balancer_default_port = local.load_balancer_scheme == "https" ? 443 : 80
   load_balancer_port_suffix  = local.enable_load_balancer && data.aws_lb_listener.attached[0].port != local.load_balancer_default_port ? ":${data.aws_lb_listener.attached[0].port}" : ""
-  load_balancer_url          = local.enable_load_balancer ? "${local.load_balancer_scheme}://${local.load_balancer_host}${local.load_balancer_port_suffix}" : null
+  load_balancer_url          = (local.enable_load_balancer || local.gateway_alb_ready) && local.load_balancer_host != null ? "${local.load_balancer_scheme}://${local.load_balancer_host}${local.load_balancer_port_suffix}" : null
 }

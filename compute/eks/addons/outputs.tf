@@ -683,3 +683,63 @@ output "mimir_role_arn" {
   description = "IAM role Mimir's components assume through Pod Identity to read and write its bucket (null unless mimir is selected)."
   value       = local.mimir_enabled ? module.mimir_role[0].role_arn : null
 }
+
+output "gateway_api_enabled" {
+  description = "True when Kubernetes Gateway API and shared ALB Gateways are enabled on this cluster."
+  value       = var.gateway_api_enabled
+}
+
+output "argo_rollouts_enabled" {
+  description = "True when Argo Rollouts with the Gateway API traffic router plugin is installed on this cluster."
+  value       = var.argo_rollouts_enabled
+}
+
+output "gateway_namespace" {
+  description = "Namespace hosting the shared Gateway API Gateway resources (null when gateway_api_enabled is false)."
+  value       = var.gateway_api_enabled ? var.gateway_api_namespace : null
+}
+
+output "public_gateway_name" {
+  description = "Name of the shared internet-facing Gateway API Gateway (null unless gateway_api_enabled and public_alb_creation_enabled)."
+  value       = var.gateway_api_enabled && var.public_alb_creation_enabled ? "public-alb" : null
+}
+
+output "private_gateway_name" {
+  description = "Name of the shared internal Gateway API Gateway (null unless gateway_api_enabled and private_alb_creation_enabled)."
+  value       = var.gateway_api_enabled && var.private_alb_creation_enabled ? "private-alb" : null
+}
+
+output "public_gateway_alb_dns_name" {
+  description = "DNS name of the AWS ALB provisioned by AWS Load Balancer Controller for the public Gateway (null until provisioned or when disabled)."
+  value       = local.public_gateway_alb_dns_name
+}
+
+output "public_gateway_alb_zone_id" {
+  description = "Route 53 hosted zone ID of the public Gateway ALB (null until provisioned or when disabled)."
+  value       = local.public_gateway_alb_zone_id
+}
+
+output "private_gateway_alb_dns_name" {
+  description = "DNS name of the AWS ALB provisioned by AWS Load Balancer Controller for the private Gateway (null until provisioned or when disabled)."
+  value       = local.private_gateway_alb_dns_name
+}
+
+output "private_gateway_alb_zone_id" {
+  description = "Route 53 hosted zone ID of the private Gateway ALB (null until provisioned or when disabled)."
+  value       = local.private_gateway_alb_zone_id
+}
+
+output "public_gateway_subnet_ids" {
+  description = "Subnet IDs assigned to the public Gateway ALB, used by workload NetworkPolicies to admit Gateway traffic (empty when disabled)."
+  value       = var.gateway_api_enabled && var.public_alb_creation_enabled ? var.public_subnet_ids : []
+}
+
+output "private_gateway_subnet_ids" {
+  description = "Subnet IDs assigned to the private Gateway ALB, used by workload NetworkPolicies to admit Gateway traffic (empty when disabled)."
+  value       = var.gateway_api_enabled && var.private_alb_creation_enabled ? var.node_subnet_ids : []
+}
+
+output "gateway_api_cluster_domain_routing_enabled" {
+  description = "True when the cluster's Ravion-managed wildcard domain (*.<apex>) routes to the Gateway-managed ALB."
+  value       = var.gateway_api_enabled && var.gateway_api_cluster_domain_routing_enabled && local.gateway_ravion_alb_dns_name != null
+}

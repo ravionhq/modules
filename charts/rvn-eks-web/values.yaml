@@ -255,3 +255,52 @@ ravion:
   # [{name: DB_PASSWORD, provider: secretsManager, key: <full ARN>,
   #   property: password, version: "AWSCURRENT"}]
   secrets: []
+
+# -- Progressive delivery via Argo Rollouts (`argoproj.io/v1alpha1` Rollout).
+# Disabled by default; when enabled, replaces apps/v1 Deployment with an Argo
+# Rollout and renders a companion canary/preview Service.
+rollout:
+  enabled: false
+  # -- rolling | blue_green | canary | linear
+  strategy: rolling
+  # -- Minutes to keep the previous ReplicaSet warm after 100% traffic cutover
+  # (mapped to Argo Rollouts scaleDownDelaySeconds).
+  bakeTimeMinutes: 10
+  canary:
+    percent: 5
+    bakeTimeMinutes: 10
+  linear:
+    stepPercentage: 20
+    stepBakeTimeMinutes: 5
+  # -- Optional manual approval gates:
+  # [{stage: POST_TEST_TRAFFIC_SHIFT, timeoutInMinutes: 1440, timeoutAction: ROLLBACK}]
+  pauseStages: []
+
+# -- Kubernetes Gateway API routing (AWS Load Balancer Controller v3).
+# When enabled, renders HTTPRoute (plus preview HTTPRoute when rollout.enabled)
+# and TargetGroupConfiguration CRs instead of legacy TargetGroupBindings.
+gateway:
+  enabled: false
+  parentName: ""
+  parentNamespace: eks-gateway
+  hostnames: []
+  pathPrefixes:
+    - /
+  previewQueryParam: __x-rvn-test__
+  previewQueryValue: "1"
+  targetGroup:
+    protocol: HTTP
+    deregistrationDelaySeconds: 300
+    slowStartSeconds: 0
+    healthCheck:
+      path: /
+      matcher: "200-399"
+      intervalSeconds: 5
+      timeoutSeconds: 4
+      healthyThresholdCount: 2
+      unhealthyThresholdCount: 2
+    stickiness:
+      enabled: false
+      type: lb_cookie
+      durationSeconds: 86400
+      cookieName: ""

@@ -1,0 +1,17 @@
+{{- $raw := .Files.Get "files/standard-install.yaml" -}}
+{{- if not $raw -}}
+{{- fail "files/standard-install.yaml is missing from gateway-api-crds chart" -}}
+{{- end -}}
+{{- range regexSplit "(?m)^---[ \\t]*\\r?$" $raw -1 }}
+{{- $crd := fromYaml . }}
+{{- if $crd.kind }}
+{{- if ne $crd.kind "CustomResourceDefinition" }}
+{{- fail (printf "gateway-api-crds may only contain CustomResourceDefinition documents, got %s" $crd.kind) }}
+{{- end }}
+{{- $_ := set $crd.metadata "annotations" (mergeOverwrite (default (dict) $crd.metadata.annotations) (dict "helm.sh/resource-policy" "keep")) }}
+---
+{{ toYaml $crd }}
+{{- else if $crd.Error }}
+{{- fail $crd.Error }}
+{{- end }}
+{{- end }}

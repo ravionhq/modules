@@ -4,8 +4,8 @@ definition:
   name: EKS Add-ons
   description: Selectable add-ons for an existing EKS cluster.
 release:
-  version: 1.8.0
-  description: "Large Mimir clusters can give rollouts more time: mimir_helm_timeout_seconds sets how long an apply waits for the Mimir release, so adding ingesters no longer fails the apply mid-rollout."
+  version: 1.9.0
+  description: Add Kubernetes Gateway API and Argo Rollouts add-ons to enable blue/green, canary, and linear deployments on EKS web services.
 module:
   inputs:
     - id: cluster
@@ -675,6 +675,49 @@ module:
       default: 2.20.2
       show_when:
         keda_enabled: true
+    - id: section_progressive_delivery
+      label: Progressive delivery
+      type: section
+    - id: gateway_api_enabled
+      label: Kubernetes Gateway API
+      type: boolean
+      description: Install Gateway API CRDs, enable ALB Gateway API on AWS Load Balancer Controller v3, and create shared Gateways for progressive traffic splitting.
+      default: false
+    - collapsible: true
+      id: gateway_api_namespace
+      label: Gateway namespace
+      type: string
+      default: eks-gateway
+      show_when:
+        gateway_api_enabled: true
+    - collapsible: true
+      id: gateway_api_cluster_domain_routing_enabled
+      label: Route cluster domain through Gateway API
+      type: boolean
+      description: Point the cluster wildcard domain at the Gateway-managed ALB instead of the shared Terraform ALB. Enable after the Gateway ALB is provisioned and services are ready for Gateway API routing.
+      default: false
+      show_when:
+        gateway_api_enabled: true
+        use_ravion_managed_domains: true
+    - id: argo_rollouts_enabled
+      label: Argo Rollouts
+      type: boolean
+      description: Install Argo Rollouts with the Gateway API traffic router plugin for blue/green, canary, and linear EKS deployments.
+      default: false
+    - collapsible: true
+      id: argo_rollouts_namespace
+      label: Argo Rollouts namespace
+      type: string
+      default: argo-rollouts
+      show_when:
+        argo_rollouts_enabled: true
+    - collapsible: true
+      id: argo_rollouts_chart_version
+      label: Argo Rollouts chart version
+      type: string
+      default: 2.39.5
+      show_when:
+        argo_rollouts_enabled: true
     - id: section_cert_manager
       label: Certificates
       type: section
@@ -1940,6 +1983,12 @@ module:
         keda_enabled: << module.input.keda_enabled == true >>
         keda_namespace: '<< module.input.keda_enabled == true && module.input.keda_namespace != nil ? module.input.keda_namespace : "keda" >>'
         keda_chart_version: '<< module.input.keda_enabled == true && module.input.keda_chart_version != nil ? module.input.keda_chart_version : "2.20.2" >>'
+        gateway_api_enabled: << module.input.gateway_api_enabled == true >>
+        gateway_api_namespace: '<< module.input.gateway_api_enabled == true && module.input.gateway_api_namespace != nil ? module.input.gateway_api_namespace : "eks-gateway" >>'
+        gateway_api_cluster_domain_routing_enabled: << module.input.gateway_api_enabled == true && module.input.gateway_api_cluster_domain_routing_enabled == true >>
+        argo_rollouts_enabled: << module.input.argo_rollouts_enabled == true >>
+        argo_rollouts_namespace: '<< module.input.argo_rollouts_enabled == true && module.input.argo_rollouts_namespace != nil ? module.input.argo_rollouts_namespace : "argo-rollouts" >>'
+        argo_rollouts_chart_version: '<< module.input.argo_rollouts_enabled == true && module.input.argo_rollouts_chart_version != nil ? module.input.argo_rollouts_chart_version : "2.39.5" >>'
         cert_manager_enabled: << module.input.cert_manager_enabled == true >>
         cert_manager_namespace: '<< module.input.cert_manager_enabled == true && module.input.cert_manager_namespace != nil ? module.input.cert_manager_namespace : "cert-manager" >>'
         cert_manager_chart_version: '<< module.input.cert_manager_enabled == true && module.input.cert_manager_chart_version != nil ? module.input.cert_manager_chart_version : "v1.21.2" >>'
