@@ -484,6 +484,27 @@ test_rvn_eks_web() {
   assert_eq "web: normal and preview routes bind only the forwarding listener" "web web" \
     "$(q "${routes}" '[.[] | select(.kind == "HTTPRoute") | .spec.parentRefs[].sectionName] | join(" ")')"
 
+  local strategy weight gated ungated steps='.[] | select(.kind == "Rollout") | .spec.strategy.canary.steps'
+  local -a preview=(--values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set gateway.enabled=true,gateway.parentName=public,rollout.enabled=true,rollout.canary.percent=15,rollout.linear.stepPercentage=50)
+  for strategy in canary linear blue_green; do
+    gated="$(render "${chart}" "${strategy}-gated" "${preview[@]}" --set "rollout.strategy=${strategy}" --set 'rollout.pauseStages[0].stage=POST_TEST_TRAFFIC_SHIFT')"
+    ungated="$(render "${chart}" "${strategy}-ungated" "${preview[@]}" --set "rollout.strategy=${strategy}")"
+    if [[ "${strategy}" == blue_green ]]; then
+      assert_eq "web: blue/green warms all pods before approval" \
+        '[{"setWeight":0},{"setCanaryScale":{"weight":100}},{"pause":{}},{"setWeight":100}]' "$(yq -o=json -I=0 "${steps}" "${gated}")"
+      assert_eq "web: blue/green warms all pods even without approval" \
+        '[{"setWeight":0},{"setCanaryScale":{"weight":100}},{"setWeight":100}]' "$(yq -o=json -I=0 "${steps}" "${ungated}")"
+    else
+      weight=15
+      if [[ "${strategy}" == linear ]]; then weight=50; fi
+      assert_eq "web: ${strategy} warms preview at zero traffic and resumes proportional scaling" \
+        '[{"setWeight":0},{"setCanaryScale":{"weight":'"${weight}"'}},{"pause":{}},{"setWeight":'"${weight}"'},{"setCanaryScale":{"matchTrafficWeight":true}}]' \
+        "$(yq -o=json -I=0 "${steps} | .[:5]" "${gated}")"
+      assert_eq "web: ungated ${strategy} starts with proportional traffic" "${weight} 0" \
+        "$(q "${ungated}" "${steps} | .[0].setWeight") $(q "${ungated}" "${steps} | map(select(has(\"setCanaryScale\"))) | length")"
+    fi
+  done
+
   local default full
   default="$(render "${chart}" default --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml")"
   full="$(render "${chart}" full --values "${CHARTS_DIR}/${chart}/ci/full-values.yaml")"

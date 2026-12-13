@@ -55,46 +55,45 @@ spec:
             httpRoute: {{ include "rvn-eks-web.httpRouteName" . }}
             namespace: {{ .Release.Namespace }}
       {{- end }}
-      {{- if eq $strategy "blue_green" }}
+      {{- if ne $strategy "rolling" }}
+      {{- $firstWeight := 100 }}
+      {{- if eq $strategy "canary" }}
+      {{- $firstWeight = int (.Values.rollout.canary.percent | default 5) }}
+      {{- else if eq $strategy "linear" }}
+      {{- $firstWeight = int (.Values.rollout.linear.stepPercentage | default 20) }}
+      {{- end }}
       steps:
+        {{- if or $pauseBeforeProd (eq $strategy "blue_green") }}
         - setWeight: 0
+        {{- if .Values.gateway.enabled }}
+        {{- /* Warm the preview for the first traffic shift without sending production traffic. */}}
+        - setCanaryScale:
+            weight: {{ $firstWeight }}
+        {{- end }}
         {{- if $pauseBeforeProd }}
         - pause: {}
         {{- end }}
-        - setWeight: 100
-        {{- if $pauseAfterProd }}
-        - pause: {}
         {{- end }}
-      {{- else if eq $strategy "canary" }}
-      steps:
-        {{- if $pauseBeforeProd }}
-        - setWeight: 0
-        - pause: {}
+        - setWeight: {{ $firstWeight }}
+        {{- if and .Values.gateway.enabled $pauseBeforeProd (ne $strategy "blue_green") }}
+        - setCanaryScale:
+            matchTrafficWeight: true
         {{- end }}
-        - setWeight: {{ .Values.rollout.canary.percent | default 5 }}
+        {{- if eq $strategy "canary" }}
         {{- if gt $canaryBake 0 }}
         - pause:
             duration: {{ printf "%dm" $canaryBake }}
         {{- end }}
         - setWeight: 100
-        {{- if $pauseAfterProd }}
-        - pause: {}
-        {{- end }}
-      {{- else if eq $strategy "linear" }}
-      {{- $stepPct := int (max 1 (int (.Values.rollout.linear.stepPercentage | default 20))) }}
-      steps:
-        {{- if $pauseBeforeProd }}
-        - setWeight: 0
-        - pause: {}
-        {{- end }}
-        {{- range $weight := untilStep $stepPct 100 $stepPct }}
-        - setWeight: {{ $weight }}
+        {{- else if eq $strategy "linear" }}
+        {{- range $weight := untilStep $firstWeight 100 $firstWeight }}
         {{- if gt $linearStepBake 0 }}
         - pause:
             duration: {{ printf "%dm" $linearStepBake }}
         {{- end }}
+        - setWeight: {{ min 100 (add $weight $firstWeight) }}
         {{- end }}
-        - setWeight: 100
+        {{- end }}
         {{- if $pauseAfterProd }}
         - pause: {}
         {{- end }}
