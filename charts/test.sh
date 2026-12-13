@@ -39,7 +39,7 @@ done
 # module carries its own charts and they are tested from here too.
 chart_path() {
   case "$1" in
-    karpenter-resources | warm-capacity | ebs-storage | thanos | statefulset-volume-migration) echo "${CHARTS_DIR}/../compute/eks/addons/charts/$1" ;;
+    eks-gateway | karpenter-resources | warm-capacity | ebs-storage | thanos | statefulset-volume-migration) echo "${CHARTS_DIR}/../compute/eks/addons/charts/$1" ;;
     temporal-resources) echo "${CHARTS_DIR}/../compute/eks/temporal/charts/$1" ;;
     clickhouse-cluster | clickhouse-secrets) echo "${CHARTS_DIR}/../database/clickhouse/charts/$1" ;;
     *) echo "${CHARTS_DIR}/$1" ;;
@@ -474,6 +474,16 @@ EOF
 
 test_rvn_eks_web() {
   local chart=rvn-eks-web
+  local gateways routes
+  gateways="$(render eks-gateway listeners --set-json 'gateways=[{"name":"public","scheme":"internet-facing","httpsEnabled":true},{"name":"private","scheme":"internal","httpsEnabled":false}]')"
+  assert_eq "web: forwarding listener follows each Gateway's TLS setting" "HTTPS HTTP" \
+    "$(q "${gateways}" '[.[] | select(.kind == "Gateway") | .spec.listeners[] | select(.name == "web") | .protocol] | join(" ")')"
+  assert_eq "web: only the TLS Gateway redirects HTTP" "public http RequestRedirect https 443 301" \
+    "$(q "${gateways}" '.[] | select(.kind == "HTTPRoute") | .spec | [.parentRefs[0].name, .parentRefs[0].sectionName, .rules[0].filters[0].type, .rules[0].filters[0].requestRedirect.scheme, .rules[0].filters[0].requestRedirect.port, .rules[0].filters[0].requestRedirect.statusCode] | join(" ")')"
+  routes="$(render "${chart}" listeners --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set gateway.enabled=true,gateway.parentName=public,rollout.enabled=true)"
+  assert_eq "web: normal and preview routes bind only the forwarding listener" "web web" \
+    "$(q "${routes}" '[.[] | select(.kind == "HTTPRoute") | .spec.parentRefs[].sectionName] | join(" ")')"
+
   local default full
   default="$(render "${chart}" default --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml")"
   full="$(render "${chart}" full --values "${CHARTS_DIR}/${chart}/ci/full-values.yaml")"
