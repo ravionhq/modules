@@ -1114,6 +1114,25 @@ test_karpenter_resources() {
     --set statefulPool.enabled=true --set-json 'statefulPool.disruptionBudgets=[{"nodes":"1","reasons":["Drifted"]}]')"
   assert_eq "${chart}: store-pool budgets are configurable" \
     "1 Drifted" "$(q "${stateful_budgets}" "${stateful_pool} | .spec.disruption.budgets | map(.nodes + \" \" + (.reasons | join(\",\"))) | join(\";\")")"
+  expect_template_failure "${chart}" "${chart}: a store-pool budget without reasons is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"10%"}]'
+  # Karpenter's NodePool CRD rejects these at admission; the chart rejects
+  # them at render instead.
+  local scheduled
+  scheduled="$(render "${chart}" stateful-scheduled --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"0 9 * * mon-fri","duration":"8h"}]')"
+  assert_eq "${chart}: a scheduled store-pool budget renders" \
+    "0 9 * * mon-fri 8h" "$(q "${scheduled}" "${stateful_pool} | .spec.disruption.budgets[0] | .schedule + \" \" + .duration")"
+  expect_template_failure "${chart}" "${chart}: a budget schedule without a duration is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration without a schedule is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"duration":"1h"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration in seconds is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily","duration":"30s"}]'
 }
 
 ################################################################################
