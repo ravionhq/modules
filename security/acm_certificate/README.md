@@ -49,7 +49,7 @@ Remove an ARN only once nothing uses the certificate: ACM refuses to delete a ce
 
 ## Usage
 
-**Root module only from 2.0.0.** The `retired_certificate_arns` cleanup uses an `import` block, and Terraform and OpenTofu allow `import` blocks only in the root module, so 2.0.0 and later (and 1.3.0, the same module published before the major version bump) fail to load when called with a `module` block. Ravion runs this module as the root of its stack. To call it from your own configuration, stay on `rvn-acm-certificate@1.2.1`; the examples below apply to that version.
+**Root module only from 2.0.0.** The `retired_certificate_arns` cleanup uses an `import` block, and Terraform and OpenTofu allow `import` blocks only in the root module, so 2.0.0 and later fail to load when called with a `module` block. Ravion runs this module as the root of its stack. To call it from your own configuration, stay on `rvn-acm-certificate@1.2.1`; the examples below apply to that version.
 
 ### Default — output CNAMEs only
 
