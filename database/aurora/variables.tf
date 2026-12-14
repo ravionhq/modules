@@ -632,12 +632,12 @@ variable "performance_insights_retention_period" {
 }
 
 variable "database_insights_mode" {
-  description = "Database Insights mode for the cluster: standard or advanced. Advanced needs Performance Insights with 465 days of retention. When set, the cluster's own Performance Insights settings follow the performance_insights_* variables. Null leaves both to AWS."
+  description = "Database Insights mode for the cluster: standard or advanced. Advanced needs Performance Insights with 465 days of retention. When set, the cluster's own Performance Insights settings follow the performance_insights_* variables and every instance must use the same Performance Insights setting. Null leaves both to AWS, for example for an imported cluster; once a mode is set, switch it rather than clearing it, because clearing stops managing the cluster's Performance Insights and can turn it off."
   type        = string
   default     = null
 
   validation {
-    condition     = var.database_insights_mode == null || contains(["standard", "advanced"], coalesce(var.database_insights_mode, "standard"))
+    condition     = var.database_insights_mode == null ? true : contains(["standard", "advanced"], var.database_insights_mode)
     error_message = "Database Insights mode must be standard or advanced."
   }
 }

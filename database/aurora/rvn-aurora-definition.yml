@@ -878,7 +878,7 @@ module:
         performance_insights_enabled: true
       type: string
     - collapsible: true
-      description: Standard or Advanced Database Insights for the cluster. Advanced needs Performance insights with 15 months (465 days) of retention. Leave empty to keep the cluster's current mode, such as when importing a cluster.
+      description: Standard or Advanced Database Insights for the cluster. Advanced needs Performance insights with 15 months (465 days) of retention. Leave empty to keep an imported cluster's current mode. Once set, switch it rather than clearing it, because clearing stops managing the cluster's Performance Insights and can turn it off.
       id: database_insights_mode
       label: Database Insights mode
       required: false
@@ -1537,7 +1537,7 @@ module:
     | Backup retention days | No | 7 | Aurora requires at least 1 day. |
     | Deletion protection | No | true | Helps prevent accidental deletion. |
     | Performance insights | No | true | Enables AWS Performance Insights. |
-    | Database Insights mode | No | Blank | Standard or Advanced for the cluster; when set, the cluster's Performance Insights settings follow the Performance insights inputs. Blank keeps the current mode. |
+    | Database Insights mode | No | Blank | Standard or Advanced for the cluster; when set, the cluster's Performance Insights settings follow the Performance insights inputs. Blank keeps an imported cluster's mode; once set, switch it rather than clearing it. |
     | CloudWatch alarms | No | true | Adds CPU, memory, connection, storage capacity, free local storage, and read/write IOPS alarms. |
     | CloudWatch log exports | No | Engine-based when unset | PostgreSQL: postgresql; MySQL: error only; other engines: none. An explicit empty list disables exports. Slow-query exports require slow_query_log in the parameter group. |
     | RDS Proxy | No | false | Creates an RDS Proxy connection pool in front of the cluster. |

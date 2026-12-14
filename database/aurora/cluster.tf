@@ -70,7 +70,8 @@ resource "aws_rds_cluster" "this" {
   enabled_cloudwatch_logs_exports = var.enabled_cloudwatch_logs_exports
 
   # Database Insights and cluster-level Performance Insights, only when a mode is
-  # set: unset leaves an existing cluster's (for example an imported one) as is.
+  # set: unset leaves an imported cluster's as is. Once a mode is set, clearing it
+  # stops managing cluster Performance Insights and the provider can turn it off.
   database_insights_mode                = var.database_insights_mode
   performance_insights_enabled          = var.database_insights_mode != null ? var.performance_insights_enabled : null
   performance_insights_kms_key_id       = var.database_insights_mode != null && var.performance_insights_enabled ? var.performance_insights_kms_key_id : null
@@ -114,6 +115,16 @@ resource "aws_rds_cluster" "this" {
       snapshot_identifier,
       global_cluster_identifier,
     ]
+
+    precondition {
+      condition     = var.database_insights_mode == null || alltrue([for k, v in local.instances : coalesce(v.performance_insights_enabled, var.performance_insights_enabled) == var.performance_insights_enabled])
+      error_message = "With a Database Insights mode, every instance must use the cluster's Performance Insights setting: remove per-instance performance_insights_enabled overrides that differ from performance_insights_enabled."
+    }
+
+    precondition {
+      condition     = length(distinct(values(local.instance_identifiers))) == length(local.instance_identifiers)
+      error_message = "Instance identifiers must be unique: an instance's identifier matches another instance's <name>-<key> name or identifier."
+    }
 
     precondition {
       condition     = var.database_insights_mode != "advanced" || (var.performance_insights_enabled && var.performance_insights_retention_period >= 465)

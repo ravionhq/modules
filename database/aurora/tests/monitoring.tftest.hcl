@@ -300,3 +300,34 @@ run "instance_identifier_validated" {
   }
   expect_failures = [var.instances]
 }
+
+run "database_insights_mode_rejects_empty" {
+  command = plan
+  variables {
+    database_insights_mode = ""
+  }
+  expect_failures = [var.database_insights_mode]
+}
+
+run "database_insights_needs_matching_instance_performance_insights" {
+  command = plan
+  variables {
+    database_insights_mode = "standard"
+    instances = {
+      writer   = { promotion_tier = 0 }
+      reader-1 = { promotion_tier = 1, performance_insights_enabled = false }
+    }
+  }
+  expect_failures = [aws_rds_cluster.this]
+}
+
+run "instance_identifiers_must_be_unique" {
+  command = plan
+  variables {
+    instances = {
+      writer   = { identifier = "test-db-reader-1" }
+      reader-1 = { promotion_tier = 1 }
+    }
+  }
+  expect_failures = [aws_rds_cluster.this]
+}

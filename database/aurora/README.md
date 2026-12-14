@@ -400,7 +400,7 @@ module "aurora" {
 | performance_insights_enabled | Enable Performance Insights. | `bool` | `true` | no |
 | performance_insights_retention_period | Performance Insights retention (7 or 31-731 days; 465 for advanced Database Insights). | `number` | `7` | no |
 | performance_insights_kms_key_id | KMS key ARN for Performance Insights. | `string` | `null` | no |
-| database_insights_mode | Cluster Database Insights mode (`standard` or `advanced`). When set, the cluster's own Performance Insights settings follow the `performance_insights_*` variables; advanced needs 465 days of retention. Null leaves both to AWS. | `string` | `null` | no |
+| database_insights_mode | Cluster Database Insights mode (`standard` or `advanced`). When set, the cluster's own Performance Insights settings follow the `performance_insights_*` variables; advanced needs 465 days of retention. Null leaves both to AWS (for an imported cluster); once set, switch it rather than clearing it, which can turn cluster Performance Insights off. | `string` | `null` | no |
 | cloudwatch_alarms_creation_enabled | Create CloudWatch alarms. | `bool` | `false` | no |
 | cloudwatch_alarm_cpu_threshold | CPU utilization threshold (%). | `number` | `80` | no |
 | cloudwatch_alarm_memory_threshold | Freeable memory threshold (bytes). | `number` | `268435456` | no |
