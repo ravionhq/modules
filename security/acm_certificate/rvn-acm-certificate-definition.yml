@@ -3,8 +3,8 @@ definition:
   name: ACM Certificate
   description: Requests an AWS Certificate Manager public certificate with DNS validation.
 release:
-  version: 1.3.0
-  description: 'Adds Retired certificate ARNs, which deletes the certificates this module stopped managing in the upgrade to 1.2.1 through Terraform instead of in the ACM console. Add the old certificate ARN and apply, which imports it without changing it; once nothing uses it, remove the ARN and apply again to delete it. Nothing changes when the list is empty. From 1.3.0 the Terraform source works only as a root configuration, which is how Ravion runs it; configurations that call it with a module block stay on 1.2.1.'
+  version: 2.0.0
+  description: 'Same module as 1.3.0, released as a major version because 1.3.0 changed the Terraform source in a breaking way: it now works only as a root configuration, which is how Ravion runs it. Configurations that call the Terraform source with a module block stay on 1.2.1. Upgrading from 1.3.0 changes nothing. From 1.2.1, this adds Retired certificate ARNs, which deletes the certificates this module stopped managing in the upgrade to 1.2.1 through Terraform instead of in the ACM console. Add the old certificate ARN and apply, which imports it without changing it; once nothing uses it, remove the ARN and apply again to delete it. Nothing changes when the list is empty.'
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
