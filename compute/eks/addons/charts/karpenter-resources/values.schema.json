@@ -22,6 +22,35 @@
         "terminationGracePeriod": {
           "type": ["string", "null"],
           "pattern": "^(([0-9]+(s|m|h))+)?$"
+        },
+        "disruptionBudgets": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "properties": {
+              "nodes": {
+                "type": "string",
+                "pattern": "^((100|[0-9]{1,2})%|[0-9]+)$"
+              },
+              "reasons": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "enum": ["Empty", "Drifted", "Underutilized"]
+                }
+              },
+              "schedule": { "type": "string" },
+              "duration": {
+                "type": "string",
+                "pattern": "^([0-9]+(s|m|h))+$"
+              }
+            },
+            "required": ["nodes", "reasons"],
+            "additionalProperties": false
+          }
         }
       }
     }
