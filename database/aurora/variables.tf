@@ -372,8 +372,9 @@ variable "reader_instance_class" {
 }
 
 variable "instances" {
-  description = "Map of instance configurations for full per-instance control. Overrides reader_count when provided."
+  description = "Map of instance configurations for full per-instance control. Overrides reader_count when provided. Each instance is named <name>-<key> unless identifier is set, for example to keep an imported instance's existing name."
   type = map(object({
+    identifier                   = optional(string)
     instance_class               = optional(string)
     availability_zone            = optional(string)
     public_access_enabled        = optional(bool)
@@ -383,6 +384,11 @@ variable "instances" {
     tags                         = optional(map(string))
   }))
   default = {}
+
+  validation {
+    condition     = alltrue([for k, v in var.instances : v.identifier == null || can(regex("^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$", v.identifier))])
+    error_message = "Instance identifiers must be 1-63 lowercase letters, numbers, and hyphens, starting with a letter and ending with a letter or number."
+  }
 }
 
 variable "serverless_v2_scaling" {
@@ -622,6 +628,17 @@ variable "performance_insights_retention_period" {
   validation {
     condition     = var.performance_insights_retention_period == 7 || (var.performance_insights_retention_period >= 31 && var.performance_insights_retention_period <= 731)
     error_message = "Performance Insights retention period must be 7, or between 31 and 731 days."
+  }
+}
+
+variable "database_insights_mode" {
+  description = "Database Insights mode for the cluster: standard or advanced. Advanced needs Performance Insights with 465 days of retention. When set, the cluster's own Performance Insights settings follow the performance_insights_* variables. Null leaves both to AWS."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.database_insights_mode == null || contains(["standard", "advanced"], coalesce(var.database_insights_mode, "standard"))
+    error_message = "Database Insights mode must be standard or advanced."
   }
 }
 

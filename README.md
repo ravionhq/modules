@@ -69,7 +69,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | Definition | Name | Version | Module path |
 | ---------- | ---- | ------- | ----------- |
 | `rvn-acm-certificate` | ACM Certificate | v1.3.0 | `security/acm_certificate/` |
-| `rvn-aurora` | Aurora Database | v1.7.0 | `database/aurora/` |
+| `rvn-aurora` | Aurora Database | v1.8.0 | `database/aurora/` |
 | `rvn-aws-alb` | AWS Application Load Balancer | v1.6.0 | `networking/alb/` |
 | `rvn-aws-alternat` | alterNAT | v0.2.1 | `networking/alternat/` |
 | `rvn-aws-ami` | AMI | v0.4.1 | `compute/ami/` |

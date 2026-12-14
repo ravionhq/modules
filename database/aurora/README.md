@@ -371,7 +371,7 @@ module "aurora" {
 | kms_key_id | KMS key ARN for storage encryption. | `string` | `null` | no |
 | reader_count | Number of reader instances (0-15). | `number` | `1` | no |
 | reader_instance_class | Instance class for readers (defaults to instance_class). | `string` | `null` | no |
-| instances | Map of per-instance configurations (overrides reader_count). | `map(object)` | `{}` | no |
+| instances | Map of per-instance configurations (overrides reader_count). Instances are named `<name>-<key>` unless `identifier` is set, for example to keep an imported instance's name. | `map(object)` | `{}` | no |
 | serverless_v2_scaling | Serverless v2 scaling configuration (min_capacity, max_capacity). | `object` | `null` | no |
 | promotion_tier | Default failover priority for instances (0-15). | `number` | `null` | no |
 | backup_retention_period | Days to retain automated backups (1-35). | `number` | `7` | no |
@@ -398,8 +398,9 @@ module "aurora" {
 | monitoring_role_arn | IAM role ARN for Enhanced Monitoring. | `string` | `null` | no |
 | monitoring_role_creation_enabled | Create IAM role for Enhanced Monitoring. | `bool` | `true` | no |
 | performance_insights_enabled | Enable Performance Insights. | `bool` | `true` | no |
-| performance_insights_retention_period | Performance Insights retention (7 or 31-731 days). | `number` | `7` | no |
+| performance_insights_retention_period | Performance Insights retention (7 or 31-731 days; 465 for advanced Database Insights). | `number` | `7` | no |
 | performance_insights_kms_key_id | KMS key ARN for Performance Insights. | `string` | `null` | no |
+| database_insights_mode | Cluster Database Insights mode (`standard` or `advanced`). When set, the cluster's own Performance Insights settings follow the `performance_insights_*` variables; advanced needs 465 days of retention. Null leaves both to AWS. | `string` | `null` | no |
 | cloudwatch_alarms_creation_enabled | Create CloudWatch alarms. | `bool` | `false` | no |
 | cloudwatch_alarm_cpu_threshold | CPU utilization threshold (%). | `number` | `80` | no |
 | cloudwatch_alarm_memory_threshold | Freeable memory threshold (bytes). | `number` | `268435456` | no |
