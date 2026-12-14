@@ -69,6 +69,14 @@ resource "aws_rds_cluster" "this" {
   # Monitoring
   enabled_cloudwatch_logs_exports = var.enabled_cloudwatch_logs_exports
 
+  # Database Insights and cluster-level Performance Insights, only when a mode is
+  # set: unset leaves an imported cluster's as is. Once a mode is set, clearing it
+  # stops managing cluster Performance Insights and the provider can turn it off.
+  database_insights_mode                = var.database_insights_mode
+  performance_insights_enabled          = var.database_insights_mode != null ? var.performance_insights_enabled : null
+  performance_insights_kms_key_id       = var.database_insights_mode != null && var.performance_insights_enabled ? var.performance_insights_kms_key_id : null
+  performance_insights_retention_period = var.database_insights_mode != null && var.performance_insights_enabled ? var.performance_insights_retention_period : null
+
   # Aurora features
   enable_http_endpoint           = var.http_endpoint_enabled
   enable_local_write_forwarding  = local.is_mysql ? var.local_write_forwarding_enabled : null
@@ -107,6 +115,21 @@ resource "aws_rds_cluster" "this" {
       snapshot_identifier,
       global_cluster_identifier,
     ]
+
+    precondition {
+      condition     = var.database_insights_mode == null || alltrue([for k, v in local.instances : coalesce(v.performance_insights_enabled, var.performance_insights_enabled) == var.performance_insights_enabled])
+      error_message = "With a Database Insights mode, every instance must use the cluster's Performance Insights setting: remove per-instance performance_insights_enabled overrides that differ from performance_insights_enabled."
+    }
+
+    precondition {
+      condition     = length(distinct(values(local.instance_identifiers))) == length(local.instance_identifiers)
+      error_message = "Instance identifiers must be unique: an instance's identifier matches another instance's <name>-<key> name or identifier."
+    }
+
+    precondition {
+      condition     = var.database_insights_mode != "advanced" || (var.performance_insights_enabled && var.performance_insights_retention_period >= 465)
+      error_message = "Advanced Database Insights needs performance_insights_enabled with a performance_insights_retention_period of at least 465 days."
+    }
 
     precondition {
       condition     = var.security_group_creation_enabled || var.security_group_id != null || length(var.security_group_ids) > 0

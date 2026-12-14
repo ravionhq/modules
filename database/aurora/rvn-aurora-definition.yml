@@ -4,8 +4,8 @@ definition:
   description: Creates and manages an Amazon Aurora cluster. Supports Aurora PostgreSQL and Aurora MySQL with provisioned or Serverless v2 capacity.
 
 release:
-  version: 1.7.0
-  description: Alarm when free local storage on a cluster instance runs low, for both engines.
+  version: 1.8.0
+  description: Keep an imported instance's name and manage cluster-level Database Insights.
 module:
   inputs:
     - id: network
@@ -866,6 +866,8 @@ module:
           value: 186
         - label: 12 months (372 days)
           value: 372
+        - label: 15 months (465 days)
+          value: 465
         - label: 24 months (731 days)
           value: 731
     - collapsible: true
@@ -875,6 +877,17 @@ module:
       show_when:
         performance_insights_enabled: true
       type: string
+    - collapsible: true
+      description: Standard or Advanced Database Insights for the cluster. Advanced needs Performance insights with 15 months (465 days) of retention. Leave empty to keep an imported cluster's current mode. Once set, switch it rather than clearing it, because clearing stops managing the cluster's Performance Insights and can turn it off.
+      id: database_insights_mode
+      label: Database Insights mode
+      required: false
+      type: string
+      values:
+        - label: Standard
+          value: standard
+        - label: Advanced
+          value: advanced
     - id: section_cloudwatch_alarms
       label: CloudWatch alarms
       type: section
@@ -1165,6 +1178,7 @@ module:
         cluster_parameter_group_name: << module.input.cluster_parameter_group_name >>
         cluster_parameters: << module.input.cluster_parameters >>
         custom_endpoints: << module.input.custom_endpoints >>
+        database_insights_mode: << module.input.database_insights_mode >>
         database_name: '<< module.input.restore_mode == "none" ? module.input.database_name : null >>'
         db_parameter_group_creation_enabled: << module.input.db_parameter_group_creation_enabled >>
         db_parameter_group_family: << module.input.db_parameter_group_family >>
@@ -1523,12 +1537,17 @@ module:
     | Backup retention days | No | 7 | Aurora requires at least 1 day. |
     | Deletion protection | No | true | Helps prevent accidental deletion. |
     | Performance insights | No | true | Enables AWS Performance Insights. |
+    | Database Insights mode | No | Blank | Standard or Advanced for the cluster; when set, the cluster's Performance Insights settings follow the Performance insights inputs. Blank keeps an imported cluster's mode; once set, switch it rather than clearing it. |
     | CloudWatch alarms | No | true | Adds CPU, memory, connection, storage capacity, free local storage, and read/write IOPS alarms. |
     | CloudWatch log exports | No | Engine-based when unset | PostgreSQL: postgresql; MySQL: error only; other engines: none. An explicit empty list disables exports. Slow-query exports require slow_query_log in the parameter group. |
     | RDS Proxy | No | false | Creates an RDS Proxy connection pool in front of the cluster. |
     | Global database | No | false | Create or join an Aurora global database. |
     | Activity stream | No | false | Enables Database Activity Streams with a required KMS key. |
     | Tags | No | Blank | Merged with Ravion standard tags. |
+
+    ## Importing an existing cluster
+
+    Name the module after the cluster: the cluster identifier is the Name input, and each instance is named Name-key. To keep instance names that do not follow that pattern (renaming an RDS instance replaces it), list the instances under advanced Terraform variables with an identifier each, for example `instances: {writer: {identifier: my-db, instance_class: db.r8g.large, promotion_tier: 0}}`. Point the module at the existing security group, parameter groups and subnet group (`db_subnet_group_name` under advanced Terraform variables) rather than creating new ones, set the storage KMS key, database name and master username to the cluster's (changing them replaces the cluster), and set Database Insights mode to the cluster's current mode if it has Database Insights. Then import the cluster and its instances into the module's state and confirm the plan changes nothing that matters before approving it.
 
     ## Advanced configuration
 

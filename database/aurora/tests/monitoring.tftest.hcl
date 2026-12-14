@@ -229,3 +229,105 @@ run "reject_zero_volume_bytes_used_threshold" {
   }
   expect_failures = [var.cloudwatch_alarm_volume_bytes_used_threshold]
 }
+
+run "database_insights_unset_leaves_cluster_performance_insights" {
+  command = plan
+  assert {
+    condition     = aws_rds_cluster.this.performance_insights_enabled == null
+    error_message = "Without a Database Insights mode, leave the cluster's Performance Insights to AWS."
+  }
+}
+
+run "database_insights_advanced" {
+  command = plan
+  variables {
+    database_insights_mode                = "advanced"
+    performance_insights_retention_period = 465
+    performance_insights_kms_key_id       = "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
+  }
+  assert {
+    condition     = aws_rds_cluster.this.database_insights_mode == "advanced" && aws_rds_cluster.this.performance_insights_enabled == true
+    error_message = "Advanced Database Insights must enable cluster-level Performance Insights."
+  }
+  assert {
+    condition     = aws_rds_cluster.this.performance_insights_retention_period == 465 && aws_rds_cluster.this.performance_insights_kms_key_id == var.performance_insights_kms_key_id
+    error_message = "The cluster's Performance Insights must use the configured retention and KMS key."
+  }
+}
+
+run "database_insights_advanced_needs_long_retention" {
+  command = plan
+  variables {
+    database_insights_mode                = "advanced"
+    performance_insights_retention_period = 7
+  }
+  expect_failures = [aws_rds_cluster.this]
+}
+
+run "database_insights_mode_validated" {
+  command = plan
+  variables {
+    database_insights_mode = "premium"
+  }
+  expect_failures = [var.database_insights_mode]
+}
+
+run "instance_identifier_override" {
+  command = plan
+  variables {
+    serverless_v2_scaling = { min_capacity = 1, max_capacity = 64 }
+    instances = {
+      writer    = { identifier = "test-db", instance_class = "db.r8g.large", promotion_tier = 0 }
+      us-west-2 = { instance_class = "db.serverless", promotion_tier = 2 }
+    }
+  }
+  assert {
+    condition     = aws_rds_cluster_instance.this["writer"].identifier == "test-db" && aws_rds_cluster_instance.this["writer"].tags["Name"] == "test-db"
+    error_message = "An instance's identifier must override the <name>-<key> name."
+  }
+  assert {
+    condition     = aws_rds_cluster_instance.this["us-west-2"].identifier == "test-db-us-west-2"
+    error_message = "Instances without an identifier keep the <name>-<key> name."
+  }
+}
+
+run "instance_identifier_validated" {
+  command = plan
+  variables {
+    instances = {
+      writer = { identifier = "Bad_Name" }
+    }
+  }
+  expect_failures = [var.instances]
+}
+
+run "database_insights_mode_rejects_empty" {
+  command = plan
+  variables {
+    database_insights_mode = ""
+  }
+  expect_failures = [var.database_insights_mode]
+}
+
+run "database_insights_needs_matching_instance_performance_insights" {
+  command = plan
+  variables {
+    database_insights_mode = "standard"
+    instances = {
+      writer   = { promotion_tier = 0 }
+      reader-1 = { promotion_tier = 1, performance_insights_enabled = false }
+    }
+  }
+  expect_failures = [aws_rds_cluster.this]
+}
+
+run "instance_identifiers_must_be_unique" {
+  command = plan
+  variables {
+    instances = {
+      writer   = { identifier = "test-db-reader-1" }
+      reader-1 = { promotion_tier = 1 }
+    }
+  }
+  expect_failures = [aws_rds_cluster.this]
+}

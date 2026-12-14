@@ -5,7 +5,7 @@
 resource "aws_rds_cluster_instance" "this" {
   for_each = local.instances
 
-  identifier         = "${var.name}-${each.key}"
+  identifier         = local.instance_identifiers[each.key]
   cluster_identifier = aws_rds_cluster.this.id
 
   # Engine
@@ -46,7 +46,7 @@ resource "aws_rds_cluster_instance" "this" {
   copy_tags_to_snapshot = var.snapshot_tag_copying_enabled
 
   tags = merge(local.tags, {
-    Name = "${var.name}-${each.key}"
+    Name = local.instance_identifiers[each.key]
   }, each.value.tags != null ? each.value.tags : {})
 
   depends_on = [

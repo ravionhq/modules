@@ -78,6 +78,7 @@ locals {
   generated_instances = merge(
     {
       writer = {
+        identifier                   = null
         instance_class               = local.default_instance_class
         availability_zone            = null
         public_access_enabled        = null
@@ -89,6 +90,7 @@ locals {
     },
     {
       for i in range(var.reader_count) : "reader-${i + 1}" => {
+        identifier                   = null
         instance_class               = local.reader_instance_class
         availability_zone            = null
         public_access_enabled        = null
@@ -101,6 +103,10 @@ locals {
   )
 
   instances = length(var.instances) > 0 ? var.instances : local.generated_instances
+
+  # Instance names: <name>-<key>, or the instance's own identifier (an imported
+  # instance keeps its name; renaming an RDS instance replaces it).
+  instance_identifiers = { for k, v in local.instances : k => coalesce(v.identifier, "${var.name}-${k}") }
 
   # Module-managed master credentials in a named Secrets Manager secret
   create_master_user_secret = var.master_user_secret_name != null
