@@ -1,3 +1,4 @@
+global: false
 definition:
   type: rvn-machine-image
   name: Machine Image
