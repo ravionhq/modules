@@ -5,7 +5,7 @@ definition:
   description: Runs the apps you deploy with ravion deploy, each in its own sandbox on an execution environment's sandbox pool, and serves them under a managed wildcard domain and your own domains through a Network Load Balancer and a router that wakes a paused app on request.
 release:
   version: 0.4.0
-  description: 'The App Cluster router now runs as an auto-scaled, multi-AZ Amazon ECS Fargate service managed by Terraform behind the Network Load Balancer, replacing the single EC2 router instance and AMI lifecycle.'
+  description: 'The App Cluster router now runs on Amazon ECS Fargate instead of EC2. It defaults to one task, with configurable minimum and maximum counts for automatic scaling.'
 module:
   outputs:
     - id: wildcard_domain_name
@@ -214,16 +214,16 @@ module:
     - id: router_min_tasks
       label: Minimum router tasks
       type: number
-      description: Tasks kept running across Availability Zones. Use at least 2 for high availability.
+      description: Use at least 2 across multiple Availability Zones for high availability.
       required: true
-      default: 2
+      default: 1
       min: 1
     - id: router_max_tasks
       label: Maximum router tasks
       type: number
-      description: Upper limit for ECS auto scaling on CPU and memory.
+      description: Match the minimum for a fixed count or set a higher limit to scale with CPU and memory use.
       required: true
-      default: 10
+      default: 1
       min: 1
     - id: router_cpu
       label: Router CPU units
@@ -825,7 +825,7 @@ module:
     - A **wildcard domain and certificate** on Ravion's managed apex. Every app address is a hostname one label below it.
     - **Custom domains**, if you add any: wildcards such as `*.apps.example.com` in DNS zones you control, covered by one more certificate.
     - An internet-facing **Network Load Balancer** that terminates TLS with those certificates and forwards traffic using PROXY protocol v2.
-    - An auto-scaled, multi-AZ **ECS Fargate router service** behind the load balancer that sends each hostname to its app and wakes paused apps on request. Router container image updates roll out through Terraform with zero-downtime ECS deployments and automatic circuit-breaker rollback.
+    - An **ECS Fargate router service** behind the load balancer that sends each hostname to its app and wakes paused apps on request. It runs one task by default. Set the maximum above the minimum to allow automatic scaling.
     - **Security groups** for the load balancer and the router, plus the ingress rule admitting the router to the execution environment's sandbox hosts.
 
     The apps run in sandboxes on the execution environment's sandbox pool. Requests go from the browser to the load balancer, to the router, to the app's sandbox. They stay inside your AWS account.
@@ -907,8 +907,8 @@ module:
     | Ravion domain | No | {module} | Base for app addresses on Ravion's managed apex |
     | Custom domains | No | - | Wildcards such as *.apps.example.com, at most 10 |
     | Allowed source CIDRs | No | 0.0.0.0/0 | Sources allowed to open the apps |
-    | Minimum router tasks | Yes | 2 | Multi-AZ Fargate tasks kept running |
-    | Maximum router tasks | Yes | 10 | Upper limit for ECS Application Auto Scaling |
+    | Minimum router tasks | Yes | 1 | Number of tasks to keep running |
+    | Maximum router tasks | Yes | 1 | Upper limit for automatic scaling, at least the minimum |
     | Router CPU units | Yes | 256 | Fargate CPU per router task |
     | Router memory (MiB) | Yes | 512 | Fargate memory per router task |
     | Use Fargate Spot for extra router tasks | No | false | Keeps 1 on-demand base task and runs additional tasks on Fargate Spot |
@@ -927,7 +927,7 @@ module:
 
     - TLS ends at the load balancer with certificates Ravion issues and renews. The router receives plain HTTP/1.1 wrapped in HAProxy PROXY protocol v2, and WebSocket upgrades pass through.
     - Port 80 reaches the router, which redirects to HTTPS. A Network Load Balancer cannot redirect by itself.
-    - The router runs as an Amazon ECS Fargate service (ARM64 Graviton by default) managed directly by Terraform, eliminating EC2 instances and AMIs while providing multi-AZ high availability and automatic horizontal scaling.
+    - Terraform manages the ECS Fargate router service (ARM64 Graviton by default) and rolls out image updates with automatic circuit-breaker rollback. For high availability, run at least two tasks across multiple Availability Zones.
     - Router tasks authenticate to Ravion with their ECS task IAM role via SigV4-signed STS `GetCallerIdentity`, so auto-scaled tasks enroll automatically without static secrets or platform pre-registration.
     - The load balancer, the router and the hosts use IPv4.
     - The load balancer writes no access logs.

@@ -1,8 +1,8 @@
 # App Cluster Module
 
-This module creates an App Cluster's ingress and routing layer: an internet-facing Network Load Balancer with a Ravion-managed wildcard domain and certificate (plus optional custom wildcard domains), in front of an auto-scaled, multi-AZ **Amazon ECS Fargate** router service that forwards each app hostname to its sandbox and wakes a paused app when a request arrives for it.
+This module creates an App Cluster's ingress and routing layer: an internet-facing Network Load Balancer with a Ravion-managed wildcard domain and certificate (plus optional custom wildcard domains), in front of an **Amazon ECS Fargate** router service that forwards each app hostname to its sandbox and wakes a paused app when a request arrives for it.
 
-The apps run in sandboxes on the sandbox pool of an existing execution environment in the same VPC. This module provisions and manages the router's ECS cluster, Fargate task definition, multi-AZ service, Application Auto Scaling policies, CloudWatch log group, IAM roles, security groups, and load balancer target groups—eliminating EC2 instances and AMIs. Requests travel from the browser to the load balancer, to an ECS Fargate router task, to the sandbox host, all inside your AWS account.
+The apps run in sandboxes on the sandbox pool of an existing execution environment in the same VPC. Requests travel from the browser to the load balancer, to an ECS Fargate router task, to the sandbox host, all inside your AWS account.
 
 ## What Terraform creates
 
@@ -13,7 +13,7 @@ The apps run in sandboxes on the sandbox pool of an existing execution environme
 | TCP listener on 80 | Forwards to the router on TCP 8081, where plain HTTP is redirected to HTTPS |
 | Two IP target groups | IP targets (`awsvpc`) with `preserve_client_ip = false`, `proxy_protocol_v2 = true`, and a 30 second deregistration delay, health checked over plain HTTP on `/healthz`, port 8082 |
 | ECS Cluster & Capacity Providers | Dedicated ECS cluster with Container Insights enabled and `FARGATE` / `FARGATE_SPOT` capacity providers |
-| ECS Fargate Task Definition & Service | Multi-AZ Fargate service (ARM64 Graviton by default, read-only root filesystem, rolling deployments with circuit-breaker rollback) registered in both target groups |
+| ECS Fargate Task Definition & Service | Fargate service (ARM64 Graviton by default, read-only root filesystem, rolling deployments with circuit-breaker rollback) registered in both target groups |
 | Application Auto Scaling | Target tracking on ECS CPU (70%) and memory (75%) utilization between `router_min_tasks` and `router_max_tasks` |
 | CloudWatch Log Group | `/ecs/<name>-router` for router container logs |
 | Wildcard certificate and DNS record | `*.<name>.<apex>` on Ravion's managed apex, issued through `ravion_aws_acm_certificate` and pointed at the load balancer |
@@ -27,6 +27,8 @@ The module creates no sandbox pool, hosts or hosts' security group: those belong
 ## Usage
 
 Inside Ravion, create a module instance of `rvn-aws-app-cluster`. The stack run supplies `module_instance_id`, `module_instance_given_id`, `ravion_api_url`, `sandbox_host_security_group_id` and the provider credentials.
+
+Both router limits default to 1, so the service runs one task. Set equal limits for a fixed count or raise the maximum to allow automatic scaling. For high availability, use at least two tasks across multiple Availability Zones. This example starts with two tasks and scales up to ten.
 
 ```hcl
 module "app_cluster" {
@@ -89,8 +91,8 @@ Because the IP target groups disable `preserve_client_ip` and enable HAProxy PRO
 | router_cpu | Fargate CPU units per router task (256, 512, 1024, 2048, 4096) | `number` | `256` | no |
 | router_memory | Fargate memory in MiB per router task | `number` | `512` | no |
 | router_architecture | Fargate CPU architecture (`ARM64` or `X86_64`) | `string` | `"ARM64"` | no |
-| router_min_tasks | Minimum ECS Fargate router tasks kept running for HA | `number` | `2` | no |
-| router_max_tasks | Maximum ECS Fargate router tasks for Application Auto Scaling | `number` | `10` | no |
+| router_min_tasks | Minimum ECS Fargate router tasks to keep running | `number` | `1` | no |
+| router_max_tasks | Maximum ECS Fargate router tasks, at least `router_min_tasks` | `number` | `1` | no |
 | router_use_spot | Run tasks beyond 1 on-demand base task on `FARGATE_SPOT` | `bool` | `false` | no |
 | router_log_retention_days | CloudWatch Logs retention in days for router container logs (0 = never expire) | `number` | `30` | no |
 | router_log_kms_key_id | Optional KMS key ARN for router CloudWatch Logs encryption | `string` | `null` | no |

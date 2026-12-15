@@ -574,8 +574,8 @@ run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
   }
 
   assert {
-    condition     = aws_ecs_service.router.desired_count == 2 && aws_ecs_service.router.deployment_minimum_healthy_percent == 100 && aws_ecs_service.router.deployment_maximum_percent == 200
-    error_message = "Router service must default to 2 tasks for HA with zero-downtime rolling deployments"
+    condition     = aws_ecs_service.router.desired_count == 1 && aws_ecs_service.router.deployment_minimum_healthy_percent == 100 && aws_ecs_service.router.deployment_maximum_percent == 200
+    error_message = "Router service must default to one task and allow a replacement to start before the old task stops"
   }
 
   assert {
@@ -589,13 +589,27 @@ run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
   }
 
   assert {
-    condition     = aws_appautoscaling_target.router.min_capacity == 2 && aws_appautoscaling_target.router.max_capacity == 10
-    error_message = "Application Auto Scaling must default to 2..10 tasks"
+    condition     = aws_appautoscaling_target.router.min_capacity == 1 && aws_appautoscaling_target.router.max_capacity == 1
+    error_message = "Application Auto Scaling must default to a fixed count of one router task"
   }
 
   assert {
     condition     = aws_appautoscaling_target.router.tags["ravion:app-router"] == var.module_instance_id && aws_ecs_service.router.tags["ravion:app-router"] == var.module_instance_id
     error_message = "The router service and scaling target must identify their App Cluster for start and stop."
+  }
+}
+
+run "router_uses_custom_scaling_limits" {
+  command = plan
+
+  variables {
+    router_min_tasks = 2
+    router_max_tasks = 5
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.desired_count == 2 && aws_appautoscaling_target.router.min_capacity == 2 && aws_appautoscaling_target.router.max_capacity == 5
+    error_message = "The router must start at the configured minimum and scale within the selected range"
   }
 }
 
