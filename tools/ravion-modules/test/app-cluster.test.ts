@@ -203,8 +203,13 @@ describe("rvn-aws-app-cluster module definition", () => {
         ["retention_days", "number", 7],
       ],
     );
-    assert.equal(findInput(inputs, "router_min_tasks").default, 2);
-    assert.equal(findInput(inputs, "router_max_tasks").default, 10);
+    const variables = terraformVariables(definition.module);
+    for (const id of ["router_min_tasks", "router_max_tasks"]) {
+      const input = findInput(inputs, id);
+      assert.equal(input.default, 1);
+      assert.equal(input.min, 1);
+      assert.equal(variables[id], `<< module.input.${id} >>`);
+    }
     assert.equal(findInput(inputs, "router_cpu").default, 256);
     assert.equal(findInput(inputs, "router_memory").default, 512);
   });

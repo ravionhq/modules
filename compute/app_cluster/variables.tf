@@ -229,8 +229,8 @@ variable "router_architecture" {
 
 variable "router_min_tasks" {
   type        = number
-  description = "Minimum number of router tasks kept running for high availability. Use at least 2 across multiple Availability Zones for zero-downtime resilience."
-  default     = 2
+  description = "Minimum number of router tasks to run. Use at least 2 across multiple Availability Zones for high availability."
+  default     = 1
 
   validation {
     condition     = var.router_min_tasks >= 1 && floor(var.router_min_tasks) == var.router_min_tasks
@@ -240,8 +240,8 @@ variable "router_min_tasks" {
 
 variable "router_max_tasks" {
   type        = number
-  description = "Maximum number of router tasks ECS Application Auto Scaling may scale out to."
-  default     = 10
+  description = "Maximum number of router tasks. Set above the minimum to allow automatic scaling."
+  default     = 1
 
   validation {
     condition     = var.router_max_tasks >= var.router_min_tasks && floor(var.router_max_tasks) == var.router_max_tasks
