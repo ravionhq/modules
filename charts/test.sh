@@ -1096,6 +1096,43 @@ test_karpenter_resources() {
   else
     pass "${chart}: a drain bound that is not a duration is rejected"
   fi
+
+  # Karpenter subtracts every node already deleting from each reason's budget.
+  # A budget shared by all reasons lets draining store nodes use it up and stop
+  # empty ones from being removed, so emptiness has a budget of its own.
+  local stateful_budget_for='[.spec.disruption.budgets[] | select(.reasons // [] | contains(["REASON"])) | .nodes] | join(",")'
+  assert_eq "${chart}: empty store nodes may all be removed at once" \
+    "100%" "$(q "${stateful}" "${stateful_pool} | ${stateful_budget_for//REASON/Empty}")"
+  assert_eq "${chart}: drifted store nodes are replaced a tenth at a time" \
+    "10%" "$(q "${stateful}" "${stateful_pool} | ${stateful_budget_for//REASON/Drifted}")"
+  assert_eq "${chart}: no store-pool budget applies to every reason" \
+    "0" "$(q "${stateful}" "[${stateful_pool} | .spec.disruption.budgets[] | select(has(\"reasons\") | not)] | length")"
+  assert_eq "${chart}: the default pool keeps Karpenter's default budget" \
+    "false" "$(q "${stateful}" "${default_pool} | .spec.disruption | has(\"budgets\")")"
+  local stateful_budgets
+  stateful_budgets="$(render "${chart}" stateful-budgets --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set-json 'statefulPool.disruptionBudgets=[{"nodes":"1","reasons":["Drifted"]}]')"
+  assert_eq "${chart}: store-pool budgets are configurable" \
+    "1 Drifted" "$(q "${stateful_budgets}" "${stateful_pool} | .spec.disruption.budgets | map(.nodes + \" \" + (.reasons | join(\",\"))) | join(\";\")")"
+  expect_template_failure "${chart}" "${chart}: a store-pool budget without reasons is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"10%"}]'
+  # Karpenter's NodePool CRD rejects these at admission; the chart rejects
+  # them at render instead.
+  local scheduled
+  scheduled="$(render "${chart}" stateful-scheduled --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"0 9 * * mon-fri","duration":"8h"}]')"
+  assert_eq "${chart}: a scheduled store-pool budget renders" \
+    "0 9 * * mon-fri 8h" "$(q "${scheduled}" "${stateful_pool} | .spec.disruption.budgets[0] | .schedule + \" \" + .duration")"
+  expect_template_failure "${chart}" "${chart}: a budget schedule without a duration is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration without a schedule is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"duration":"1h"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration in seconds is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily","duration":"30s"}]'
 }
 
 ################################################################################

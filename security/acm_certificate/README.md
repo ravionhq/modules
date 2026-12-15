@@ -32,7 +32,7 @@ ACM can't change a certificate's key, so the first apply on 1.2.1 requests a new
 
 Without `certificate_validation_wait_enabled`, the new certificate may still be `PENDING_VALIDATION` for a few minutes after this stack applies; a consumer applied in that window fails without changing its listener, so check `certificate_status` is `ISSUED` first.
 
-### Deleting the old certificate with Terraform (1.3.0)
+### Deleting the old certificate with Terraform (2.0.0)
 
 `retired_certificate_arns` deletes the certificates 1.2.1 stopped managing, in two applies (the module must be the root configuration, see Usage):
 
@@ -49,7 +49,7 @@ Remove an ARN only once nothing uses the certificate: ACM refuses to delete a ce
 
 ## Usage
 
-**Root module only from 1.3.0.** The `retired_certificate_arns` cleanup uses an `import` block, and Terraform and OpenTofu allow `import` blocks only in the root module, so 1.3.0 and later fail to load when called with a `module` block. Ravion runs this module as the root of its stack. To call it from your own configuration, stay on `rvn-acm-certificate@1.2.1`; the examples below apply to that version.
+**Root module only from 2.0.0.** The `retired_certificate_arns` cleanup uses an `import` block, and Terraform and OpenTofu allow `import` blocks only in the root module, so 2.0.0 and later fail to load when called with a `module` block. Ravion runs this module as the root of its stack. To call it from your own configuration, stay on `rvn-acm-certificate@1.2.1`; the examples below apply to that version.
 
 ### Default — output CNAMEs only
 
