@@ -22,27 +22,47 @@ output "tls_listener_arn" {
 }
 
 output "router_subnet_ids" {
-  description = "The subnets Ravion may launch the router instance in."
+  description = "The private subnets the ECS Fargate router service runs in."
   value       = var.router_subnet_ids
 }
 
 output "router_security_group_id" {
-  description = "The ID of the router's security group. Ravion launches the router instance in it."
+  description = "The ID of the router's security group."
   value       = aws_security_group.router.id
 }
 
-output "router_instance_profile_name" {
-  description = "The name of the instance profile Ravion launches the router instance with. Its role has the same name."
-  value       = aws_iam_instance_profile.router.name
+output "router_role_arn" {
+  description = "ARN of the ECS task IAM role the router tasks assume and prove their identity with at enrollment."
+  value       = aws_iam_role.router.arn
+}
+
+output "router_ecs_cluster_arn" {
+  description = "ARN of the ECS cluster running the router Fargate service."
+  value       = aws_ecs_cluster.router.arn
+}
+
+output "router_ecs_cluster_name" {
+  description = "Name of the ECS cluster running the router Fargate service (the ClusterName dimension of AWS/ECS metrics)."
+  value       = aws_ecs_cluster.router.name
+}
+
+output "router_ecs_service_name" {
+  description = "Name of the ECS Fargate service running the router tasks (the ServiceName dimension of AWS/ECS metrics)."
+  value       = aws_ecs_service.router.name
+}
+
+output "router_log_group_name" {
+  description = "Name of the CloudWatch log group receiving router container logs."
+  value       = aws_cloudwatch_log_group.router.name
 }
 
 output "traffic_target_group_arn" {
-  description = "The ARN of the target group the TLS listener forwards app traffic to. Ravion registers the router instance in it."
+  description = "The ARN of the IP target group the TLS listener forwards app traffic to."
   value       = aws_lb_target_group.traffic.arn
 }
 
 output "redirect_target_group_arn" {
-  description = "The ARN of the target group the HTTP listener forwards to, which the router answers with a redirect to HTTPS. Ravion registers the router instance in it."
+  description = "The ARN of the IP target group the HTTP listener forwards to for HTTPS redirects."
   value       = aws_lb_target_group.redirect.arn
 }
 

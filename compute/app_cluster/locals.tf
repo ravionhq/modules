@@ -16,20 +16,20 @@ locals {
 
   router_name = "${var.name}-router"
 
-  # Ravion may pass only roles named rvn-app-router-* to the router instance
-  # it launches.
-  router_role_name = "rvn-app-router-${var.name}"
+  # ECS task role the router tasks assume to publish CloudWatch metrics and
+  # prove their identity to Ravion via STS GetCallerIdentity.
+  router_role_name           = "rvn-app-router-${var.name}"
+  router_execution_role_name = "rvn-app-router-exec-${var.name}"
 
-  # Ravion launches the router with this tag and may register targets only in
-  # target groups that carry it.
+  # Tag marking the cluster's router resources.
   router_tag_key = "ravion:app-router"
 
   # Ports the router listens on. The load balancer terminates TLS and hands
-  # the router plain TCP.
+  # the router plain TCP wrapped in HAProxy PROXY protocol v2.
   router_ports = {
-    traffic  = 8080 # app requests, from the TLS listener
-    redirect = 8081 # plain HTTP, answered with a redirect to HTTPS
-    health   = 8082 # /healthz, for the load balancer's health checks
+    traffic  = 8080 # app requests, from the TLS listener (PROXY v2)
+    redirect = 8081 # plain HTTP, answered with a redirect to HTTPS (PROXY v2)
+    health   = 8082 # /healthz, for the load balancer's health checks (plain HTTP)
   }
   router_port_purposes = {
     traffic  = "app traffic"
@@ -53,12 +53,39 @@ locals {
     [for association in data.aws_vpc.this.cidr_block_associations : association.cidr_block if association.state == "associated"],
   ))
 
-  # Target group names share ELBv2's 32-character limit with the load
-  # balancer. Short names stay readable; long names keep a stable hash.
-  target_group_name_prefix = length(var.name) <= 26 ? var.name : "${substr(var.name, 0, 17)}-${substr(sha1(var.name), 0, 8)}"
+  # Target group names share ELBv2's 32-character limit with the load balancer.
+  # IP target groups use a distinct -https-ip / -http-ip suffix so upgrading an
+  # existing instance-backed cluster with create_before_destroy never collides
+  # with the legacy -https / -http target group names.
+  target_group_name_prefix = length(var.name) <= 23 ? var.name : "${substr(var.name, 0, 14)}-${substr(sha1(var.name), 0, 8)}"
 
   # AWS APIs are always HTTPS on 443. A control plane on another port needs
   # that port as well.
+  router_api_url     = coalesce(var.ravion_api_url, "https://api.ravion.com")
   ravion_api_port    = try(tonumber(regex(":([0-9]+)$", var.ravion_api_url)[0]), 443)
   router_https_ports = toset([for port in [443, local.ravion_api_port] : tostring(port)])
+
+  # Private ECR images need pull permissions on the ECS execution role.
+  router_is_private_ecr = can(regex("^[0-9]{12}\\.dkr\\.ecr\\.", var.router_image))
+
+  # Keep at least one task on on-demand Fargate when Fargate Spot is enabled so
+  # a spot interruption never takes the cluster's router offline.
+  router_capacity_provider_strategy = var.router_use_spot ? [
+    {
+      capacity_provider = "FARGATE"
+      base              = 1
+      weight            = 1
+    },
+    {
+      capacity_provider = "FARGATE_SPOT"
+      base              = 0
+      weight            = 2
+    },
+    ] : [
+    {
+      capacity_provider = "FARGATE"
+      base              = 0
+      weight            = 1
+    },
+  ]
 }
