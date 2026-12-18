@@ -189,6 +189,51 @@ run "nlb_target_group_inherit_load_balancer_configuration" {
   }
 }
 
+run "nlb_target_group_unset_cross_zone_keeps_default" {
+  command = plan
+
+  variables {
+    deployment_type                   = "rolling"
+    container_port                    = 5000
+    load_balancer_security_group_id   = "sg-12345678"
+    load_balancer_ingress_cidr_blocks = ["0.0.0.0/0"]
+    load_balancer_attachment = {
+      target_group = {
+        port     = 5000
+        protocol = "TCP"
+      }
+      nlb_listeners = [
+        {
+          nlb_arn         = "arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/net/my-nlb/1234567890123456"
+          port            = 5000
+          protocol        = "TCP"
+          container_port  = 5000
+          target_protocol = "TCP"
+        },
+      ]
+    }
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.tg_1) == 1
+    error_message = "NLB target group must plan cleanly when load_balancing_cross_zone_enabled is omitted."
+  }
+}
+
+run "null_load_balancer_attachment_plans_cleanly" {
+  command = plan
+
+  variables {
+    deployment_type          = "rolling"
+    load_balancer_attachment = null
+  }
+
+  assert {
+    condition     = length(aws_lb_target_group.tg_1) == 0
+    error_message = "Services without a load balancer attachment must pass cross-zone validation."
+  }
+}
+
 run "rejects_invalid_cross_zone_value" {
   command = plan
 

@@ -759,9 +759,11 @@ variable "load_balancer_attachment" {
 
   validation {
     condition = (
-      var.load_balancer_attachment == null
-      || var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled == null
-      || contains(["true", "false", "use_load_balancer_configuration"], var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled)
+      var.load_balancer_attachment == null ? true : (
+        var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled == null
+        ? true
+        : contains(["true", "false", "use_load_balancer_configuration"], var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled)
+      )
     )
     error_message = "The load_balancing_cross_zone_enabled value must be 'true', 'false', or 'use_load_balancer_configuration'."
   }
