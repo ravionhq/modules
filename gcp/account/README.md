@@ -21,7 +21,7 @@ Terraform 1.15+ or OpenTofu 1.12+:
 variable "ravion_gcp_account_version" {
   type    = string
   const   = true
-  default = "2.0.0"
+  default = "0.1.0"
 }
 
 module "ravion_gcp_account" {
@@ -34,9 +34,8 @@ module "ravion_gcp_account" {
 ```
 
 On earlier releases (Terraform 1.5+), omit the variable block and use the
-literal `version = "2.0.0"` instead. When upgrading from 1.x, remove the old
-onboarding argument and update the version. Run `terraform init -upgrade`
-and review `terraform plan` before applying.
+literal `version = "0.1.0"` instead. Run `terraform init` and review
+`terraform plan` before applying.
 
 Set **`RAVION_API_TOKEN`** in the environment running `apply` to a personal
 or service-account Ravion API key from the same organization. For a restricted
@@ -115,7 +114,7 @@ Callback body:
     "runner": "ravion-runner-1a2b3c4d@…",
     "sandbox-host": "ravion-sandbox-host-1a2b3c4d@…"
   },
-  "setup_version": "2.0.0",
+  "setup_version": "0.1.0",
   "products": ["sandboxes", "terraform"]
 }
 ```
