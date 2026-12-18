@@ -32,6 +32,11 @@ output "nlb_zone_id" {
   value       = aws_lb.this.zone_id
 }
 
+output "cross_zone_load_balancing_enabled" {
+  description = "Whether cross-zone load balancing is enabled on the Network Load Balancer."
+  value       = aws_lb.this.enable_cross_zone_load_balancing
+}
+
 ################################################################################
 # Security Group
 ################################################################################

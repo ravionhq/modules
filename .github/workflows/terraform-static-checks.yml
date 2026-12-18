@@ -165,6 +165,7 @@ jobs:
             run: |
               tofu -chdir=compute/ecs_cluster init -backend=false
               tofu -chdir=compute/ecs_cluster test -filter=tests/public_alb_waf.tftest.hcl
+              tofu -chdir=compute/ecs_cluster test -filter=tests/nlb_cross_zone.tftest.hcl
               tofu -chdir=compute/eks/addons init -backend=false
               tofu -chdir=compute/eks/addons test -filter=tests/resource_names.tftest.hcl
 

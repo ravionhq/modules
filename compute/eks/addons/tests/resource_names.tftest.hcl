@@ -171,3 +171,25 @@ run "load_balancer_alarm_actions_must_be_arns" {
   }
   expect_failures = [var.load_balancer_alarm_actions]
 }
+
+run "shared_nlbs_enable_cross_zone_load_balancing_by_default" {
+  command = plan
+
+  assert {
+    condition     = module.public_nlb[0].cross_zone_load_balancing_enabled == true && module.private_nlb[0].cross_zone_load_balancing_enabled == true
+    error_message = "Both shared NLBs must enable cross-zone load balancing by default."
+  }
+}
+
+run "shared_nlbs_allow_disabling_cross_zone_load_balancing" {
+  command = plan
+  variables {
+    public_nlb_cross_zone_load_balancing_enabled  = false
+    private_nlb_cross_zone_load_balancing_enabled = false
+  }
+
+  assert {
+    condition     = module.public_nlb[0].cross_zone_load_balancing_enabled == false && module.private_nlb[0].cross_zone_load_balancing_enabled == false
+    error_message = "Both shared NLBs must allow explicitly disabling cross-zone load balancing."
+  }
+}

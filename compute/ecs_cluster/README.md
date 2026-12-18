@@ -315,7 +315,7 @@ CloudWatch alarms are enabled by default. Set the creation toggle to `false` onl
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|----------|
 | public_nlb_enabled | Enable public NLB | `bool` | `false` | no |
-| public_nlb_cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `false` | no |
+| public_nlb_cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `true` | no |
 | public_nlb_security_group_ids | Security groups to attach | `list(string)` | `[]` | no |
 | public_nlb_access_logs_enabled | Enable access logs | `bool` | `false` | no |
 | public_nlb_access_logs_bucket_arn | S3 bucket ARN for access logs | `string` | `null` | no |
@@ -327,7 +327,7 @@ CloudWatch alarms are enabled by default. Set the creation toggle to `false` onl
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|----------|
 | private_nlb_enabled | Enable private NLB | `bool` | `false` | no |
-| private_nlb_cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `false` | no |
+| private_nlb_cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `true` | no |
 | private_nlb_security_group_ids | Security groups to attach | `list(string)` | `[]` | no |
 | private_nlb_access_logs_enabled | Enable access logs | `bool` | `false` | no |
 | private_nlb_access_logs_bucket_arn | S3 bucket ARN for access logs | `string` | `null` | no |

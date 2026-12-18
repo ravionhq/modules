@@ -127,17 +127,17 @@ module "nlb" {
 
 ### Cross-Zone Load Balancing
 
-Enable cross-zone load balancing to distribute traffic evenly across all targets:
+Cross-zone load balancing is enabled by default so services with targets in fewer availability zones remain reachable. Disable it when every AZ has healthy targets and you want to avoid cross-AZ data transfer charges:
 
 ```hcl
 module "nlb" {
   source = "git::https://github.com/ravionhq/ravion-modules.git//networking/nlb?ref=v1.0.0"
 
-  name       = "cross-zone"
+  name       = "zone-local"
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.public_subnet_ids
 
-  cross_zone_load_balancing_enabled = true
+  cross_zone_load_balancing_enabled = false
 }
 ```
 
@@ -198,7 +198,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_nlb" {
 |------|-------------|------|---------|----------|
 | internal_load_balancer_enabled | If true, the NLB will be internal (not internet-facing) | `bool` | `false` | no |
 | deletion_protection_enabled | If true, the resource cannot be deleted via the AWS API until this is set to false | `bool` | `true` | no |
-| cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `false` | no |
+| cross_zone_load_balancing_enabled | Enable cross-zone load balancing | `bool` | `true` | no |
 | dns_record_client_routing_policy | How traffic is distributed among NLB AZs (any_availability_zone, availability_zone_affinity, partial_availability_zone_affinity) | `string` | `null` | no |
 
 ### Security Group
@@ -241,6 +241,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_nlb" {
 | nlb_arn_suffix | The ARN suffix of the NLB for use with CloudWatch Metrics |
 | nlb_dns_name | The DNS name of the Network Load Balancer |
 | nlb_zone_id | The canonical hosted zone ID of the NLB (for Route53 alias records) |
+| cross_zone_load_balancing_enabled | Whether cross-zone load balancing is enabled on the Network Load Balancer |
 
 ### Security Group
 
@@ -285,7 +286,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_nlb" {
 │  ┌────────────────────────────────────────────────────────────────────────┐  │
 │  │                       Cross-Zone Load Balancing                         │  │
 │  │  • Distributes traffic evenly across all AZs                           │  │
-│  │  • Optional (disabled by default due to cross-AZ data transfer costs)  │  │
+│  │  • Enabled by default (can be disabled to avoid cross-AZ transfer fees)│  │
 │  └────────────────────────────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -509,20 +510,19 @@ resource "aws_vpc_security_group_ingress_rule" "from_nlb" {
 | WebSocket connections | Both | ALB native support, NLB via TCP |
 | TLS passthrough | NLB | Pass-through TLS to backend for end-to-end encryption |
 
-### Why is cross-zone load balancing disabled by default?
+### Why is cross-zone load balancing enabled by default?
 
-Cross-zone load balancing distributes traffic evenly across all targets in all enabled Availability Zones, regardless of which AZ receives the request. While this provides more even distribution:
+Cross-zone load balancing distributes traffic evenly across all targets in all enabled Availability Zones, regardless of which AZ receives the request. When disabled, an NLB ENI in an AZ with no registered targets silently drops connections, leaving single-AZ or unevenly distributed services intermittently unreachable.
 
-1. **Cost**: AWS charges for cross-zone data transfer
-2. **Latency**: Cross-AZ traffic adds ~1-2ms latency
-3. **When to enable**:
-   - Uneven target distribution across AZs
-   - Consistent capacity requirements per-AZ
-   - When even distribution is more important than cost/latency
+1. **Reliability**: Prevents silent connection drops when targets run in fewer AZs than the NLB's ENIs
+2. **Trade-offs**: AWS charges for cross-AZ data transfer and cross-AZ hops add ~1-2ms latency
+3. **When to disable**:
+   - Every enabled AZ runs healthy targets with sufficient capacity
+   - High-volume workloads where avoiding cross-AZ data transfer charges matters more than cross-AZ failover
 
 ```hcl
-# Enable when you have uneven target distribution
-cross_zone_load_balancing_enabled = true
+# Disable when every AZ has healthy targets and you want zone-local routing
+cross_zone_load_balancing_enabled = false
 ```
 
 ### How do Elastic IPs work with NLB?
@@ -628,7 +628,7 @@ This module follows the principle of separation of concerns:
 ## Notes
 
 - At least 1 subnet is required (2+ recommended for high availability).
-- Cross-zone load balancing is disabled by default (AWS charges for cross-zone data transfer).
+- Cross-zone load balancing is enabled by default to avoid silent drops for single-AZ or unevenly placed targets (AWS charges for cross-zone data transfer).
 - Static IPs via Elastic IPs are only supported for internet-facing NLBs.
 - Target groups and listeners are created by service modules that reference this NLB via `nlb_arn`.
 - When using an existing S3 bucket for access logs, ensure it has the proper bucket policy for NLB log delivery.

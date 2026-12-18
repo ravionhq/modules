@@ -121,7 +121,7 @@ variable "deletion_protection_enabled" {
 variable "cross_zone_load_balancing_enabled" {
   type        = bool
   description = "Enable cross-zone load balancing. Distributes traffic evenly across all targets in all enabled Availability Zones."
-  default     = false
+  default     = true
 }
 
 variable "dns_record_client_routing_policy" {

@@ -95,8 +95,8 @@ describe("compiler", () => {
 
   it("enables security defaults for new module instances", async () => {
     const cases: [string, Record<string, unknown>][] = [
-      ["compute/eks/addons/rvn-eks-addons-definition.yml", { public_alb_access_logs_enabled: true, private_alb_access_logs_enabled: true, public_nlb_access_logs_enabled: false, private_nlb_access_logs_enabled: false }],
-      ["compute/ecs_cluster/rvn-ecs-cluster-definition.yml", { public_alb_access_logs_enabled: true, private_alb_access_logs_enabled: true, log_retention_days: 365, public_nlb_access_logs_enabled: false, private_nlb_access_logs_enabled: false }],
+      ["compute/eks/addons/rvn-eks-addons-definition.yml", { public_alb_access_logs_enabled: true, private_alb_access_logs_enabled: true, public_nlb_access_logs_enabled: false, private_nlb_access_logs_enabled: false, public_nlb_cross_zone_load_balancing_enabled: true, private_nlb_cross_zone_load_balancing_enabled: true }],
+      ["compute/ecs_cluster/rvn-ecs-cluster-definition.yml", { public_alb_access_logs_enabled: true, private_alb_access_logs_enabled: true, log_retention_days: 365, public_nlb_access_logs_enabled: false, private_nlb_access_logs_enabled: false, public_nlb_cross_zone_load_balancing_enabled: true, private_nlb_cross_zone_load_balancing_enabled: true }],
       ["networking/alb/rvn-aws-alb-definition.yml", { access_logs_enabled: true }],
       ["networking/vpc/rvn-aws-network-definition.yml", { flow_logs_enabled: true }],
       ["compute/lambda/rvn-lambda-definition.yml", { log_retention_days: 365 }],

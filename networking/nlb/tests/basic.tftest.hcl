@@ -165,27 +165,27 @@ run "access_logs_disabled" {
   }
 }
 
-# Test 6: Cross-zone load balancing enabled
+# Test 6: Cross-zone load balancing enabled (default)
 run "cross_zone_enabled" {
   command = plan
 
-  variables {
-    cross_zone_load_balancing_enabled = true
-  }
-
   assert {
-    condition     = aws_lb.this.enable_cross_zone_load_balancing == true
-    error_message = "NLB should have cross-zone load balancing enabled"
+    condition     = aws_lb.this.enable_cross_zone_load_balancing == true && output.cross_zone_load_balancing_enabled == true
+    error_message = "NLB should have cross-zone load balancing enabled by default"
   }
 }
 
-# Test 7: Cross-zone load balancing disabled (default)
+# Test 7: Cross-zone load balancing disabled
 run "cross_zone_disabled" {
   command = plan
 
+  variables {
+    cross_zone_load_balancing_enabled = false
+  }
+
   assert {
-    condition     = aws_lb.this.enable_cross_zone_load_balancing == false
-    error_message = "NLB should have cross-zone load balancing disabled by default"
+    condition     = aws_lb.this.enable_cross_zone_load_balancing == false && output.cross_zone_load_balancing_enabled == false
+    error_message = "NLB should allow disabling cross-zone load balancing"
   }
 }
 

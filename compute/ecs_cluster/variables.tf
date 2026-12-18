@@ -594,7 +594,7 @@ variable "public_nlb_enabled" {
 variable "public_nlb_cross_zone_load_balancing_enabled" {
   type        = bool
   description = "Enable cross-zone load balancing for the public NLB."
-  default     = false
+  default     = true
 }
 
 variable "public_nlb_security_group_ids" {
@@ -655,7 +655,7 @@ variable "private_nlb_enabled" {
 variable "private_nlb_cross_zone_load_balancing_enabled" {
   type        = bool
   description = "Enable cross-zone load balancing for the private NLB."
-  default     = false
+  default     = true
 }
 
 variable "private_nlb_security_group_ids" {

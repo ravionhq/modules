@@ -4,8 +4,8 @@ definition:
   name: EKS Add-ons
   description: Selectable add-ons for an existing EKS cluster.
 release:
-  version: 1.9.0
-  description: "Empty store nodes are always consolidated: the addon-stateful NodePool gives emptiness its own disruption budget, so store nodes waiting on a drain no longer keep empty ones running."
+  version: 1.10.0
+  description: 'Shared public and private Network Load Balancers now enable cross-zone load balancing by default so services with pods in fewer availability zones stay reachable. Existing installations with cross-zone explicitly turned off are unchanged; AWS charges for cross-AZ traffic.'
 module:
   inputs:
     - id: cluster
@@ -358,7 +358,8 @@ module:
         public_nlb_creation_enabled: true
       type: string_array
     - collapsible: true
-      default: false
+      default: true
+      description: Spread traffic to targets in every availability zone so single-AZ services stay reachable. Turn off to avoid cross-AZ data transfer charges when every zone has healthy targets.
       id: public_nlb_cross_zone_load_balancing_enabled
       label: Cross-zone load balancing
       show_when:
@@ -412,7 +413,8 @@ module:
         private_nlb_creation_enabled: true
       type: string_array
     - collapsible: true
-      default: false
+      default: true
+      description: Spread traffic to targets in every availability zone so single-AZ services stay reachable. Turn off to avoid cross-AZ data transfer charges when every zone has healthy targets.
       id: private_nlb_cross_zone_load_balancing_enabled
       label: Cross-zone load balancing
       show_when:
