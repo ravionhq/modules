@@ -110,9 +110,9 @@ resource "terraform_data" "disconnect" {
       HEADERS
     EOT
     environment = {
-      # Validate the saved URL too: destroy does not use var.callback_url.
-      RAVION_SEND_CALLBACK = tostring(self.input.send && can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/internal/aws-account/terraform-callback$", self.input.url)))
-      RAVION_CALLBACK_URL  = self.input.url
+      # Destroy before the first upgraded apply still reads the 1.0.77 URL from state.
+      RAVION_SEND_CALLBACK = tostring(self.input.send && can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/(internal/aws-account|aws-accounts)/terraform-callback$", self.input.url)))
+      RAVION_CALLBACK_URL  = replace(self.input.url, "/internal/aws-account/terraform-callback", "/aws-accounts/terraform-callback")
       RAVION_CALLBACK_BODY = self.input.body
     }
   }

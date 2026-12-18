@@ -35,10 +35,10 @@ variable "oidc_provider_arn" {
 variable "callback_url" {
   description = "Ravion endpoint the setup reports to."
   type        = string
-  default     = "https://api.ravion.com/internal/aws-account/terraform-callback"
+  default     = "https://api.ravion.com/aws-accounts/terraform-callback"
 
   validation {
-    condition     = can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/internal/aws-account/terraform-callback$", var.callback_url))
+    condition     = can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/aws-accounts/terraform-callback$", var.callback_url))
     error_message = "Use the default Ravion callback URL or the same path on http://localhost or http://127.0.0.1 for local development."
   }
 }
