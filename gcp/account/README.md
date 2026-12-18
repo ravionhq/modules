@@ -4,13 +4,52 @@ Connects one Google Cloud project to Ravion with **workload identity
 federation**. No service account keys are created or shared: Ravion's
 credentials-broker signs a short-lived OIDC token, Google STS exchanges it for
 a federated token, and the broker impersonates one of the service accounts
-this module creates. The customer runs the module from Cloud Shell with their
-own credentials (see [`tutorial.md`](tutorial.md)); it ends by reporting the
-setup to Ravion, which verifies it before marking the connection connected.
+this module creates. Run the module with your Google credentials, either in
+your own configuration or from Cloud Shell (see [`tutorial.md`](tutorial.md)).
+Ravion verifies the reported setup before marking the project connected.
 
 Version: [`VERSION`](VERSION) · Changes: [`CHANGELOG.md`](CHANGELOG.md) ·
 Purposes and permissions: [`catalog.gen.tf.json`](catalog.gen.tf.json)
 (generated, do not edit).
+
+## Usage
+
+Use the project and connection IDs from Ravion's connect dialog. With
+Terraform 1.15+ or OpenTofu 1.12+:
+
+```hcl
+variable "ravion_gcp_account_version" {
+  type    = string
+  const   = true
+  default = "2.0.0"
+}
+
+module "ravion_gcp_account" {
+  source  = "providers.ravion.com/ravion/account/gcp"
+  version = var.ravion_gcp_account_version
+
+  project_id        = "my-project"
+  ravion_account_id = "gcpact_example"
+}
+```
+
+On earlier releases (Terraform 1.5+), omit the variable block and use the
+literal `version = "2.0.0"` instead. When upgrading from 1.x, remove the old
+onboarding argument and update the version. Run `terraform init -upgrade`
+and review `terraform plan` before applying.
+
+Set **`RAVION_API_TOKEN`** in the environment running `apply` to a personal
+or service-account Ravion API key from the same organization. For a restricted
+key, select `cloudAccount:read` and `cloudAccount:update`. Use a masked CI
+secret or a hidden prompt. Never put the key in HCL, a variable file or a
+command line. The callback uses `curl` and reads the key only at runtime;
+Terraform does not store it in the plan or state. `init` and `plan` need
+no Ravion key. With `send_callback = false` there is no report or key
+requirement, and Ravion cannot verify the new setup.
+
+Leave `callback_url` at `https://api.ravion.com/internal/gcp-account/callback`.
+For local development only, the same path on `http://localhost` or
+`http://127.0.0.1` with an optional port is also accepted.
 
 ## Names
 
@@ -52,7 +91,7 @@ what the setup created for it.
 | `ravion-runner`                                                                                        | Attached to the VMs that run pipeline steps and Terraform (`sandboxes`). Holds `runner_sa_roles` with `terraform`.                                                                                                                                                                                                    |
 | `ravion-sandbox-host`                                                                                  | Attached to sandbox hosts (`sandboxes`). Holds `sandbox_host_sa_roles`.                                                                                                                                                                                                                                               |
 | `roles/iam.serviceAccountUser`                                                                         | `ravion-compute` on `ravion-runner`, `ravion-sandbox` on `ravion-sandbox-host` only (never project-wide).                                                                                                                                                                                                             |
-| `terraform_data.callback`                                                                              | `curl`s `callback_url` with `Authorization: Bearer <onboarding_token>` and the JSON below. Re-runs whenever the reported setup changes.                                                                                                                                                                               |
+| `terraform_data.callback`                                                                              | Posts the JSON below to Ravion. Runs again when the reported setup or callback URL changes, not when the API key rotates.                                                                                                                                                                                             |
 
 Callback body:
 
@@ -76,7 +115,7 @@ Callback body:
     "runner": "ravion-runner-1a2b3c4d@…",
     "sandbox-host": "ravion-sandbox-host-1a2b3c4d@…"
   },
-  "setup_version": "1.3.0",
+  "setup_version": "2.0.0",
   "products": ["sandboxes", "terraform"]
 }
 ```
@@ -118,8 +157,10 @@ new version.
 
 ## Terraform state
 
-You choose where the setup keeps its Terraform state when Ravion gives you the
-setup command.
+When you use the registry module, your root configuration controls state.
+If you use Ravion's Cloud Shell setup command instead, choose where to keep
+state when you request the command. The state backend's workspace token is
+separate from `RAVION_API_TOKEN`.
 
 - **Ravion's state backend** (the default): a workspace named
   `gcp-account-<connection id>`, so the state does not depend on one person's
@@ -149,12 +190,12 @@ with your credentials.
 
 ## Uninstalling and reinstalling
 
-`terraform destroy` removes everything, after which Ravion can no longer reach
-the project. Ravion gives you the command for it, which works from any Cloud
-Shell since the state is in Ravion's state backend. Google keeps deleted
+`terraform destroy` removes the setup, after which Ravion can no longer reach
+the project. If you used Ravion's state backend, the destroy command Ravion
+provides works from any Cloud Shell. Google keeps deleted
 workload identity pools for 30 days and blocks their ids in that time, so
-each install picks a new random part for its pool id and a reinstall never
-collides with the pool it deleted. Deleted custom roles are undeleted by the
+each install picks a new random suffix by default. If you set `pool_id`,
+choose a new value when reinstalling. Deleted custom roles are undeleted by the
 Google provider when recreated, and deleted service account ids can be reused
 at once.
 

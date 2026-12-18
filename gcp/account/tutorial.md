@@ -8,8 +8,10 @@ You need permission to change IAM in the project: **Owner**, or **Project IAM
 Admin** + **Service Account Admin** + **Workload Identity Pool Admin** +
 **Role Administrator** + **Service Usage Admin**.
 
-Keep Ravion's connect dialog open: it shows your **project id**, your
-**connection id** (`gcpact_…`) and a one-time **onboarding token**.
+Keep Ravion's connect dialog open: it shows your **project id** and your
+**connection id** (`gcpact_…`). You also need a personal or service-account
+Ravion API key with `cloudAccount:read` and `cloudAccount:update` on this
+account to report the setup.
 
 ## Select the project
 
@@ -23,8 +25,7 @@ gcloud config set project <walkthrough-project-id/>
 terraform init
 terraform plan \
   -var "project_id=$(gcloud config get-value project)" \
-  -var "ravion_account_id=gcpact_REPLACE_ME" \
-  -var "onboarding_token=REPLACE_ME"
+  -var "ravion_account_id=gcpact_example"
 ```
 
 The plan lists every role, service account and binding. The permissions Ravion
@@ -39,11 +40,17 @@ for example `-var 'runner_sa_roles=["roles/compute.admin","roles/storage.admin"]
 
 ## Apply
 
+In Cloud Shell, enter the API key at the hidden prompt. Do not pass it on
+the command line or put it in Terraform files.
+
 ```sh
+read -rsp 'Ravion API key: ' RAVION_API_TOKEN
+echo
+export RAVION_API_TOKEN
 terraform apply \
   -var "project_id=$(gcloud config get-value project)" \
-  -var "ravion_account_id=gcpact_REPLACE_ME" \
-  -var "onboarding_token=REPLACE_ME"
+  -var "ravion_account_id=gcpact_example"
+unset RAVION_API_TOKEN
 ```
 
 At the end Terraform reports the setup to Ravion. Ravion then checks the

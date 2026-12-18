@@ -237,14 +237,29 @@ locals {
 resource "terraform_data" "callback" {
   count = var.send_callback ? 1 : 0
 
-  triggers_replace = [local.callback_body]
+  triggers_replace = [local.callback_body, var.callback_url]
 
   provisioner "local-exec" {
-    command = "curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
+    # Only the shell reads the key. Pass the header on stdin, not in argv,
+    # and never print the response (even an error could echo the header).
+    command = <<-EOT
+      set +x
+      case "$RAVION_API_TOKEN" in
+        ''|*[[:space:]]*) echo 'Set RAVION_API_TOKEN to a Ravion API key before applying.' >&2; exit 1 ;;
+      esac
+      status=$(curl --disable --no-location --globoff --noproxy localhost,127.0.0.1 \
+        --silent --fail --output /dev/null --write-out '%%{http_code}' \
+        --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 5 --retry-all-errors --retry-delay 5 \
+        --header @- --header 'Content-Type: application/json' --data-raw "$RAVION_CALLBACK_BODY" "$RAVION_CALLBACK_URL" <<HEADERS
+      Authorization: Bearer $RAVION_API_TOKEN
+      HEADERS
+      ) && case "$status" in 2??) exit 0 ;; esac
+      echo "Ravion GCP callback failed (HTTP $status). Check connectivity and RAVION_API_TOKEN." >&2
+      exit 1
+    EOT
     environment = {
-      RAVION_CALLBACK_URL     = var.callback_url
-      RAVION_CALLBACK_BODY    = local.callback_body
-      RAVION_ONBOARDING_TOKEN = var.onboarding_token
+      RAVION_CALLBACK_URL  = var.callback_url
+      RAVION_CALLBACK_BODY = local.callback_body
     }
   }
 

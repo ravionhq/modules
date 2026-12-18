@@ -13,12 +13,6 @@ variable "ravion_account_id" {
   }
 }
 
-variable "onboarding_token" {
-  description = "One-time onboarding token from Ravion's connect dialog. Only sent to callback_url to report the setup back; never stored in the project."
-  type        = string
-  sensitive   = true
-}
-
 variable "issuer_uri" {
   description = "Ravion's OIDC issuer. Leave the default unless Ravion support gives you another issuer (staging/dev)."
   type        = string
@@ -36,13 +30,13 @@ variable "callback_url" {
   default     = "https://api.ravion.com/internal/gcp-account/callback"
 
   validation {
-    condition     = can(regex("^https://", var.callback_url)) || can(regex("^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?/", var.callback_url))
-    error_message = "callback_url must be https:// (http:// is only accepted for localhost)."
+    condition     = can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/internal/gcp-account/callback$", var.callback_url))
+    error_message = "Use the default Ravion callback URL or the same path on http://localhost or http://127.0.0.1 for local development."
   }
 }
 
 variable "send_callback" {
-  description = "Report the setup to Ravion at the end of apply. Turn off to review the plan without contacting Ravion."
+  description = "Report the setup to Ravion at the end of apply using RAVION_API_TOKEN from the environment. Turn off to skip reporting."
   type        = bool
   default     = true
 }
