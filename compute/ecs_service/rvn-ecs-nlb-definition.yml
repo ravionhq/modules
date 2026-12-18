@@ -4,7 +4,7 @@ definition:
   description: Network Load Balanced ECS service for exposing one to five TCP, UDP, or TLS ports through an ECS cluster Network Load Balancer.
 release:
   version: 2.10.0
-  description: Add a Cross-zone load balancing setting for service target groups so each service can inherit the NLB configuration (default) or override it to enabled or disabled independently of the cluster NLB.
+  description: Allow overriding target group cross-zone load balancing per service through Advanced Terraform variables.
 module:
   inputs:
     - id: section_cluster
@@ -260,19 +260,6 @@ module:
       description: Keep repeat traffic from the same source IP on the same task when possible.
       collapsible: true
       default: false
-    - id: cross_zone_load_balancing
-      label: Cross-zone load balancing
-      type: string
-      description: Route traffic to tasks in every availability zone for this service's target groups. Defaults to the NLB setting; enabling incurs AWS cross-AZ data transfer charges.
-      collapsible: true
-      default: use_load_balancer_configuration
-      values:
-        - label: Use load balancer setting
-          value: use_load_balancer_configuration
-        - label: Enabled
-          value: "true"
-        - label: Disabled
-          value: "false"
     - $include: ../../partials/inputs/ecs-service-capacity-inputs.yml
     - $include: ../../partials/inputs/ecs-service-autoscaling-inputs.yml
     - $template: ../../partials/templates/ecs-service-runtime-env-inputs.yml
@@ -335,7 +322,6 @@ module:
                     (#.listener_protocol == "TLS" && #.tls_alpn_policy != "None" ? #.tls_alpn_policy : nil)}) >>
                   target_group:
                     deregistration_delay: << module.input.deregistration_delay >>
-                    load_balancing_cross_zone_enabled: << module.input.cross_zone_load_balancing >>
                     health_check:
                       enabled: true
                       healthy_threshold: << module.input.health_check_healthy_threshold >>
@@ -570,8 +556,6 @@ module:
 
     Source IP stickiness is off by default. Enable it when repeat traffic from the same source IP should stay on the same task when possible.
 
-    Cross-zone load balancing defaults to Use load balancer setting, which inherits the cluster NLB's configuration. Set it to Enabled when this service runs tasks in fewer availability zones than the NLB (such as a single-AZ task) so connections to other AZs are not dropped, or set it to Disabled to keep traffic in the local AZ when every zone has healthy targets. Enabling cross-zone load balancing incurs AWS inter-AZ data transfer charges.
-
     ## Health checks
 
     Health checks default to TCP, which is the safest default for generic Layer 4 workloads. Use HTTP or HTTPS only when the container exposes an HTTP-compatible health endpoint.
@@ -706,7 +690,6 @@ module:
     | Health check protocol            | Yes      | TCP                      | TCP, HTTP, or HTTPS target group health checks   |
     | Health check path                | Yes*     | /                        | Required for HTTP and HTTPS health checks        |
     | Source IP stickiness             | No       | false                    | Keep source IPs on the same task when possible   |
-    | Cross-zone load balancing        | No       | Use load balancer setting | Inherit the NLB setting or override cross-zone routing for this service's target groups |
     | Capacity provider                | Yes      | fargate                  | Primary service capacity provider                |
     | App size                         | No       | 2 vCPU, 4 GB             | Fargate task CPU and memory                      |
     | App ephemeral storage (GiB)      | No       | 20                       | Fargate task ephemeral storage                   |
