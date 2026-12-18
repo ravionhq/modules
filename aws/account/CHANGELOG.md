@@ -6,7 +6,7 @@ the top and matches `VERSION`.
 
 ## 1.0.78
 
-Report setup and disconnection to `/aws-accounts/terraform-callback` with the same API key. If you set `callback_url` explicitly, remove it or use the new URL when upgrading. No AWS permissions change.
+Report setup and disconnection to `/aws-accounts/terraform-callback` with the same API key. If you set `callback_url` explicitly, remove it or use the new URL when upgrading. Destroy uses the new URL even before the first upgraded apply. No AWS permissions change.
 
 ## 1.0.77
 
