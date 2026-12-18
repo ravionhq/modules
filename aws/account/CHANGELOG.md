@@ -4,6 +4,10 @@ Generated from Ravion's role versions; the CloudFormation template of the
 same version grants exactly the same permissions. The newest version is at
 the top and matches `VERSION`.
 
+## 1.0.78
+
+Report setup and disconnection to `/aws-accounts/terraform-callback` with the same API key. If you set `callback_url` explicitly, remove it or use the new URL when upgrading. No AWS permissions change.
+
 ## 1.0.77
 
 First release of the Terraform module. To report setup and disconnection,

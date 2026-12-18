@@ -1,5 +1,11 @@
 # Ravion GCP account module changelog
 
+## 0.1.1
+
+Report setup to `/gcp-accounts/terraform-callback` with the same API key.
+If you set `callback_url` explicitly, remove it or use the new URL when upgrading.
+No Google Cloud permissions change.
+
 ## 0.1.0
 
 First preview release.

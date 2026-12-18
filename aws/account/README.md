@@ -25,7 +25,7 @@ then **Terraform**). With Terraform 1.15+ or OpenTofu 1.12+:
 variable "ravion_aws_account_version" {
   type    = string
   const   = true
-  default = "1.0.77"
+  default = "1.0.78"
 }
 
 module "ravion_aws_account" {
@@ -42,7 +42,7 @@ module "ravion_aws_account" {
 ```
 
 On earlier releases (Terraform 1.5+), omit the variable block and use the
-literal `version = "1.0.77"` instead. Configure the AWS provider with
+literal `version = "1.0.78"` instead. Configure the AWS provider with
 credentials that can manage IAM in the account. Any region works.
 
 Set **`RAVION_API_TOKEN`** in the environment running `apply` and `destroy`
@@ -58,15 +58,15 @@ marking the account connected. If verification fails, fix the roles and run
 `terraform apply -replace='module.ravion_aws_account.terraform_data.callback[0]'` to
 report again. Rotating the key alone does not trigger another report.
 
-| Variable             | Default | Purpose                                                                                                                                                                    |
-| -------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ravion_id`          |         | Your AWS account's id in Ravion. The roles are named `rvn-<ravion_id>` and trust only tokens Ravion issues for this id.                                                    |
-| `enable_deployments` | `true`  | Create the deployments role.                                                                                                                                               |
-| `enable_terraform`   | `true`  | Create the Terraform role, the only one that can give a pipeline step `AdministratorAccess`.                                                                               |
-| `enable_sandboxes`   | `true`  | Create the CI pipelines, GitHub runners and sandboxes role (also created when deployments or Terraform are enabled).                                                       |
-| `oidc_provider_arn`  | `""`    | An existing IAM OIDC provider for `https://oidc.ravion.com`. An account holds one provider per issuer: set this when another Ravion connection already created it.         |
-| `callback_url`       | Ravion  | `https://api.ravion.com/internal/aws-account/terraform-callback` or the same path on `http://localhost` or `http://127.0.0.1` with an optional port for local development. |
-| `send_callback`      | `true`  | Report the setup to Ravion. Ravion does not use the roles until it has the report.                                                                                         |
+| Variable             | Default | Purpose                                                                                                                                                            |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ravion_id`          |         | Your AWS account's id in Ravion. The roles are named `rvn-<ravion_id>` and trust only tokens Ravion issues for this id.                                            |
+| `enable_deployments` | `true`  | Create the deployments role.                                                                                                                                       |
+| `enable_terraform`   | `true`  | Create the Terraform role, the only one that can give a pipeline step `AdministratorAccess`.                                                                       |
+| `enable_sandboxes`   | `true`  | Create the CI pipelines, GitHub runners and sandboxes role (also created when deployments or Terraform are enabled).                                               |
+| `oidc_provider_arn`  | `""`    | An existing IAM OIDC provider for `https://oidc.ravion.com`. An account holds one provider per issuer: set this when another Ravion connection already created it. |
+| `callback_url`       | Ravion  | `https://api.ravion.com/aws-accounts/terraform-callback` or the same path on `http://localhost` or `http://127.0.0.1` with an optional port for local development. |
+| `send_callback`      | `true`  | Report the setup to Ravion. Ravion does not use the roles until it has the report.                                                                                 |
 
 ## What it creates
 
@@ -91,7 +91,7 @@ The callback body:
   "deployments_role_arn": "arn:aws:iam::123456789012:role/rvn-…-deployments",
   "terraform_role_arn": "arn:aws:iam::123456789012:role/rvn-…-terraform",
   "sandboxes_role_arn": "arn:aws:iam::123456789012:role/rvn-…-sandboxes",
-  "role_version": "1.0.77"
+  "role_version": "1.0.78"
 }
 ```
 
