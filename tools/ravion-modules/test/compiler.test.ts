@@ -2079,6 +2079,26 @@ describe("compiler", () => {
     assert.match(containerDefinitions, /port_mappings": map\(module\.input\.listeners/);
     assert.doesNotMatch(containerDefinitions, /module\.input\.container_port/);
   });
+
+  it("compiles per-service target group cross-zone load balancing on rvn-ecs-nlb", async () => {
+    const compiled = await compileDefinitionFile(join(repoRoot, "compute", "ecs_service", "rvn-ecs-nlb-definition.yml"));
+    const crossZone = findInput(getModuleInputs(compiled.module), "cross_zone_load_balancing");
+    assert.equal(crossZone.type, "string");
+    assert.equal(crossZone.collapsible, true);
+    assert.equal(crossZone.default, "use_load_balancer_configuration");
+    assert.deepEqual(crossZone.values, [
+      { label: "Use load balancer setting", value: "use_load_balancer_configuration" },
+      { label: "Enabled", value: "true" },
+      { label: "Disabled", value: "false" },
+    ]);
+
+    const loadBalancerAttachment = assertRecord(
+      getTerraformVariable(compiled.module, "load_balancer_attachment"),
+      "load_balancer_attachment",
+    );
+    const targetGroup = assertRecord(loadBalancerAttachment.target_group, "load_balancer_attachment.target_group");
+    assert.equal(targetGroup.load_balancing_cross_zone_enabled, "<< module.input.cross_zone_load_balancing >>");
+  });
 });
 
 describe("ECS jobs", () => {

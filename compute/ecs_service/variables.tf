@@ -591,12 +591,13 @@ variable "load_balancer_attachment" {
     enabled = optional(bool, true)
 
     target_group = object({
-      port                 = number
-      protocol             = optional(string, "HTTP") # HTTP, HTTPS for ALB; TCP, UDP, TLS for NLB
-      target_type          = optional(string, "ip")
-      deregistration_delay = optional(number, 300)
-      slow_start           = optional(number, 0)  # Only applicable for ALB (HTTP/HTTPS)
-      preserve_client_ip   = optional(bool, null) # Only applicable for NLB TCP/TLS; UDP always preserves. null keeps the AWS default.
+      port                              = number
+      protocol                          = optional(string, "HTTP") # HTTP, HTTPS for ALB; TCP, UDP, TLS for NLB
+      target_type                       = optional(string, "ip")
+      deregistration_delay              = optional(number, 300)
+      slow_start                        = optional(number, 0)    # Only applicable for ALB (HTTP/HTTPS)
+      preserve_client_ip                = optional(bool, null)   # Only applicable for NLB TCP/TLS; UDP always preserves. null keeps the AWS default.
+      load_balancing_cross_zone_enabled = optional(string, null) # "true", "false", or "use_load_balancer_configuration". null keeps the AWS default.
 
       health_check = optional(object({
         enabled             = optional(bool, true)
@@ -754,6 +755,15 @@ variable "load_balancer_attachment" {
       : var.load_balancer_attachment.target_group.stickiness.type == "source_ip"
     )
     error_message = "Stickiness type must be 'lb_cookie' or 'app_cookie' for ALB (HTTP/HTTPS), or 'source_ip' for NLB (TCP/UDP/TLS)."
+  }
+
+  validation {
+    condition = (
+      var.load_balancer_attachment == null
+      || var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled == null
+      || contains(["true", "false", "use_load_balancer_configuration"], var.load_balancer_attachment.target_group.load_balancing_cross_zone_enabled)
+    )
+    error_message = "The load_balancing_cross_zone_enabled value must be 'true', 'false', or 'use_load_balancer_configuration'."
   }
 }
 
