@@ -515,7 +515,6 @@ module:
       label: Allowed destinations
       type: object_array
       item_label: Destination
-      add_button_label: Add destination
       collapsible: true
       required: false
       default: []
