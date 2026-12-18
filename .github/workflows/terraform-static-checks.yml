@@ -139,6 +139,7 @@ jobs:
             run: |
               tofu -chdir=compute/ecs_service init -backend=false
               tofu -chdir=compute/ecs_service test -filter=tests/target_group_name.tftest.hcl
+              tofu -chdir=compute/ecs_service test -filter=tests/target_group_cross_zone.tftest.hcl
               python3 -B -m unittest discover -s compute/ecs_service/tests -p 'test_nlb_dependencies.py' -v
 
           - name: AMI module

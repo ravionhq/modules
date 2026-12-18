@@ -87,7 +87,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-ec2-service` | EC2 Service | v2.7.1 | `compute/ec2_service/` |
 | `rvn-ecs-cluster` | ECS Cluster | v2.6.0 | `compute/ecs_cluster/` |
 | `rvn-ecs-jobs` | ECS Jobs | v1.0.0 | `compute/ecs_service/` |
-| `rvn-ecs-nlb` | ECS Network Service | v2.9.0 | `compute/ecs_service/` |
+| `rvn-ecs-nlb` | ECS Network Service | v2.10.0 | `compute/ecs_service/` |
 | `rvn-ecs-web` | ECS Web Service | v2.11.0 | `compute/ecs_service/` |
 | `rvn-ecs-worker` | ECS Worker | v2.7.0 | `compute/ecs_service/` |
 | `rvn-efs` | EFS File System | v1.1.1 | `storage/efs/` |
