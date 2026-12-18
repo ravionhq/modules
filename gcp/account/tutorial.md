@@ -10,7 +10,8 @@ Admin** + **Service Account Admin** + **Workload Identity Pool Admin** +
 
 Keep Ravion's connect dialog open: it shows your **project id** and your
 **connection id** (`gcpact_…`). You also need a personal or service-account
-Ravion API key with `cloudAccount:update` on this account to report the setup.
+Ravion API key with `cloudAccount:read` and `cloudAccount:update` on this
+account to report the setup.
 
 ## Select the project
 

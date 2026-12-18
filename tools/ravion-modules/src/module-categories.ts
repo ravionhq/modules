@@ -28,7 +28,7 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
     name: "Worker",
     description: "For queue consumers, scheduled jobs, and background processes without public endpoints.",
     sortOrder: 30,
-    definitionTypes: ["rvn-ec2-service", "rvn-ecs-worker", "rvn-eks-cron", "rvn-eks-worker", "rvn-aws-temporal"],
+    definitionTypes: ["rvn-ec2-service", "rvn-ecs-jobs", "rvn-ecs-worker", "rvn-eks-cron", "rvn-eks-worker", "rvn-aws-temporal"],
   },
   {
     givenId: "function",
@@ -82,9 +82,9 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
   {
     givenId: "machine-image",
     name: "Machine image",
-    description: "For AMIs baked from a parent image and distributed to the regions and accounts that launch them.",
+    description: "For AMIs baked from a parent image, and sandbox images built from packages or a Dockerfile.",
     sortOrder: 95,
-    definitionTypes: ["rvn-aws-ami"],
+    definitionTypes: ["rvn-aws-ami", "rvn-machine-image"],
   },
   {
     givenId: "network",
@@ -112,7 +112,7 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
     name: "Security",
     description: "For identity, permissions, encryption keys, and least-privilege access.",
     sortOrder: 130,
-    definitionTypes: ["rvn-aws-compliance", "rvn-aws-secret", "rvn-aws-iam-policy", "rvn-aws-iam-role", "rvn-aws-kms", "rvn-aws-waf"],
+    definitionTypes: ["rvn-aws-compliance", "rvn-aws-secret", "rvn-aws-iam-policy", "rvn-aws-iam-role", "rvn-aws-kms", "rvn-aws-waf", "rvn-tailscale-acl"],
   },
   {
     givenId: "iac",

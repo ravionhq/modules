@@ -46,9 +46,9 @@ literal `version = "1.0.77"` instead. Configure the AWS provider with
 credentials that can manage IAM in the account. Any region works.
 
 Set **`RAVION_API_TOKEN`** in the environment running `apply` and `destroy`
-to a personal or service-account Ravion API key with `cloudAccount:update`
-on this account in its organization. Use a
-masked CI secret or a hidden prompt. Never put the key in HCL, a variable
+to a personal or service-account Ravion API key from the same organization.
+For a restricted key, select `cloudAccount:read` and `cloudAccount:update`.
+Use a masked CI secret or a hidden prompt. Never put the key in HCL, a variable
 file or a command line. The callback uses `curl` and reads the key only at
 runtime; Terraform does not store it in the plan or state. `init` and `plan`
 need no Ravion key. Set `send_callback = false` to skip both reports.
@@ -58,15 +58,15 @@ marking the account connected. If verification fails, fix the roles and run
 `terraform apply -replace='module.ravion_aws_account.terraform_data.callback[0]'` to
 report again. Rotating the key alone does not trigger another report.
 
-| Variable             | Default | Purpose                                                                                                                                                            |
-| -------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ravion_id`          |         | Your AWS account's id in Ravion. The roles are named `rvn-<ravion_id>` and trust only tokens Ravion issues for this id.                                            |
-| `enable_deployments` | `true`  | Create the deployments role.                                                                                                                                       |
-| `enable_terraform`   | `true`  | Create the Terraform role, the only one that can give a pipeline step `AdministratorAccess`.                                                                       |
-| `enable_sandboxes`   | `true`  | Create the CI pipelines, GitHub runners and sandboxes role (also created when deployments or Terraform are enabled).                                               |
-| `oidc_provider_arn`  | `""`    | An existing IAM OIDC provider for `https://oidc.ravion.com`. An account holds one provider per issuer: set this when another Ravion connection already created it. |
+| Variable             | Default | Purpose                                                                                                                                                                    |
+| -------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ravion_id`          |         | Your AWS account's id in Ravion. The roles are named `rvn-<ravion_id>` and trust only tokens Ravion issues for this id.                                                    |
+| `enable_deployments` | `true`  | Create the deployments role.                                                                                                                                               |
+| `enable_terraform`   | `true`  | Create the Terraform role, the only one that can give a pipeline step `AdministratorAccess`.                                                                               |
+| `enable_sandboxes`   | `true`  | Create the CI pipelines, GitHub runners and sandboxes role (also created when deployments or Terraform are enabled).                                                       |
+| `oidc_provider_arn`  | `""`    | An existing IAM OIDC provider for `https://oidc.ravion.com`. An account holds one provider per issuer: set this when another Ravion connection already created it.         |
 | `callback_url`       | Ravion  | `https://api.ravion.com/internal/aws-account/terraform-callback` or the same path on `http://localhost` or `http://127.0.0.1` with an optional port for local development. |
-| `send_callback`      | `true`  | Report the setup to Ravion. Ravion does not use the roles until it has the report.                                                                                 |
+| `send_callback`      | `true`  | Report the setup to Ravion. Ravion does not use the roles until it has the report.                                                                                         |
 
 ## What it creates
 
@@ -77,7 +77,7 @@ report again. Rotating the key alone does not trigger another report.
 | Roles `rvn-<ravion_id>-deployments`, `-terraform`, `-sandboxes` and their policies   | One role per product you enable. Each holds only the permissions of that product.                                                                                                         |
 | Inline policy `RavionPolicy` on every role                                           | `EnforceBrokerSourceIp` denies any call that does not come from Ravion's credentials broker. `ProtectRavionStackRoles` stops a Ravion role from changing Ravion's own roles and policies. |
 | Trust policy of every role                                                           | Only Ravion's issuer, only tokens for this `ravion_id`, only from the broker's addresses.                                                                                                 |
-| `terraform_data.callback`                                                            | Posts the role ARNs and version to Ravion. Runs again when those values, permissions, trust or the callback URL change. |
+| `terraform_data.callback`                                                            | Posts the role ARNs and version to Ravion. Runs again when those values, permissions, trust or the callback URL change.                                                                   |
 | `terraform_data.disconnect`                                                          | On `terraform destroy`, tells Ravion the roles are going away before they are deleted. Best effort.                                                                                       |
 
 The callback body:

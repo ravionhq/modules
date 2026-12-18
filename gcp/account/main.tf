@@ -7,11 +7,25 @@
 # checks the project against. Each tier and attached service account belongs
 # to a product: core ones are always created, the others only for the
 # products in var.products.
+#
+# Several Ravion connections can share a project: every service account,
+# custom role and pool a connection creates is named after it.
 
 locals {
   setup_version = trimspace(file("${path.module}/VERSION"))
   connection_id = var.ravion_account_id
   provider_id   = coalesce(var.provider_id, substr("ravion-${replace(lower(trimprefix(var.ravion_account_id, "gcpact_")), "/[^a-z0-9-]/", "")}", 0, 32))
+
+  # Ends the names of the service accounts and custom roles this connection
+  # creates (ravion-read-<suffix>, ravion_read_<suffix>): the first 8 hex
+  # digits of the connection id's SHA-256, short enough for Google's 30
+  # character service account ids. Ravion derives the same names.
+  connection_suffix = substr(sha256(var.ravion_account_id), 0, 8)
+
+  # The pool also carries random_id.pool, made once per install: Google keeps
+  # a deleted pool's id for 30 days, so reinstalling after a destroy needs a
+  # new one. Deleted service account and custom role ids can be reused.
+  pool_id = coalesce(var.pool_id, "ravion-${local.connection_suffix}-${random_id.pool.hex}")
 
   # Products this setup installs: core always, and the ones chosen.
   installed_products = setunion(["core"], var.products)
@@ -63,10 +77,14 @@ resource "google_project_service" "apis" {
 
 # ---- Workload identity federation -------------------------------------------
 
+resource "random_id" "pool" {
+  byte_length = 2
+}
+
 resource "google_iam_workload_identity_pool" "ravion" {
   project                   = var.project_id
-  workload_identity_pool_id = var.pool_id
-  display_name              = "Ravion"
+  workload_identity_pool_id = local.pool_id
+  display_name              = "Ravion ${local.connection_suffix}"
   description               = "Ravion (${local.connection_id}), setup ${local.setup_version}"
 
   depends_on = [google_project_service.apis]
@@ -108,8 +126,8 @@ resource "google_service_account" "tier" {
   for_each = local.tiers
 
   project      = var.project_id
-  account_id   = each.value.account_id
-  display_name = "Ravion ${each.key}"
+  account_id   = "${each.value.account_id}-${local.connection_suffix}"
+  display_name = "Ravion ${each.key} (${local.connection_id})"
   description  = each.value.description
 
   depends_on = [google_project_service.apis]
@@ -119,8 +137,8 @@ resource "google_project_iam_custom_role" "tier" {
   for_each = local.role_tiers
 
   project     = var.project_id
-  role_id     = "ravion_${each.key}"
-  title       = "Ravion ${each.key}"
+  role_id     = "ravion_${each.key}_${local.connection_suffix}"
+  title       = "Ravion ${each.key} (${local.connection_id})"
   description = "Ravion ${each.key} tier, setup ${local.setup_version}: ${each.value.description}"
   stage       = "GA"
   permissions = each.value.permissions
@@ -150,8 +168,8 @@ resource "google_service_account" "attached" {
   for_each = local.attached_service_accounts
 
   project      = var.project_id
-  account_id   = each.value.account_id
-  display_name = "Ravion ${each.key}"
+  account_id   = "${each.value.account_id}-${local.connection_suffix}"
+  display_name = "Ravion ${each.key} (${local.connection_id})"
   description  = each.value.description
 
   depends_on = [google_project_service.apis]

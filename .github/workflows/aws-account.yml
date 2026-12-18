@@ -71,4 +71,3 @@ jobs:
           else
             echo "${tag} is not published yet."
           fi
-

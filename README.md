@@ -36,7 +36,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `database/`   | `planetscale_vitess` | PlanetScale MySQL with saved integrations, organization-specific regions and cluster sizes including Metal NVMe, and short-lived runner credentials, standard Terraform pipeline defaults and shared advanced settings, automatic default-keyspace adoption after creation, in-place resizing, configurable replicas and credential CIDRs, and advanced VTGate/backup controls (includes organization-only `rvn-planetscale-vitess` module definition) | Unreleased |
 | `database/`   | `rds`             | AWS RDS instances with free storage and read/write IOPS alarms          | v1.1.0  |
 | `database/`   | `rds-proxy`       | AWS RDS Proxy for connection pooling in front of RDS instances or Aurora clusters (standalone or via the `rds`/`aurora` modules) (includes `rvn-rds-proxy` module definition) | v1.0.0  |
-| `gcp/`        | `account`         | [Connect a Google Cloud project](gcp/account) with workload identity federation and no service account keys. Use `providers.ravion.com/ravion/account/gcp` or Ravion's Cloud Shell command. Set `RAVION_API_TOKEN` in the Terraform runner to report the setup to Ravion. | v2.0.0  |
+| `gcp/`        | `account`         | [Connect a Google Cloud project](gcp/account) with workload identity federation and no service account keys. Each connection uses its own resource names so multiple connections can share a project. Use `providers.ravion.com/ravion/account/gcp` or Ravion's Cloud Shell command. Set `RAVION_API_TOKEN` in the Terraform runner to report the setup to Ravion. | v2.0.0  |
 | `hosting/`    | `static_site`     | Static site hosting with S3, CloudFront Functions, and default CloudFront 5xx alarms | v1.0.0  |
 | `messaging/`  | `sns`             | AWS SNS topics and subscriptions                                       | Planned |
 | `messaging/`  | `sqs`             | AWS SQS queues                                                         | Planned |
@@ -55,6 +55,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `security/`   | `kms`             | AWS KMS keys (symmetric or asymmetric: signing, encryption, MAC, key agreement) (includes the `rvn-aws-kms` module definition) | v1.0.0  |
 | `security/`   | `secret` | Random values generated into SSM Parameter Store or Secrets Manager without touching Terraform state (includes the `rvn-aws-secret` module definition) | v0.1.0 |
 | `security/`   | `secrets-manager` | AWS Secrets Manager secrets                                            | Planned |
+| `security/`   | `tailscale_acl`   | Tailnet policy file as code: adopts the live policy on the first run, applies a HuJSON policy whose tests Tailscale checks before accepting it, with an OAuth client from Secrets Manager or Parameter Store (includes organization-only `rvn-tailscale-acl` module definition) | Unreleased |
 | `stack/`      | `terraform`       | Ravion Terraform/OpenTofu stack workflows with git triggers and managed state (includes `rvn-stack` module definition) | v1.2.3  |
 | `storage/`    | `ebs`             | AWS EBS volumes                                                        | Planned |
 | `storage/`    | `efs`             | AWS EFS file systems with mount targets, client/mount-target security groups, and optional access point | v1.0.0  |
@@ -69,7 +70,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 
 | Definition | Name | Version | Module path |
 | ---------- | ---- | ------- | ----------- |
-| `rvn-acm-certificate` | ACM Certificate | v1.2.1 | `security/acm_certificate/` |
+| `rvn-acm-certificate` | ACM Certificate | v2.0.0 | `security/acm_certificate/` |
 | `rvn-aurora` | Aurora Database | v1.7.0 | `database/aurora/` |
 | `rvn-aws-alb` | AWS Application Load Balancer | v1.6.0 | `networking/alb/` |
 | `rvn-aws-alternat` | alterNAT | v0.2.1 | `networking/alternat/` |
@@ -78,18 +79,19 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-aws-ecr` | AWS ECR Repository | v1.0.0 | `containers/ecr/` |
 | `rvn-aws-iam-policy` | AWS IAM Policy | v1.1.2 | `security/iam_policy/` |
 | `rvn-aws-iam-role` | AWS IAM Role | v1.1.2 | `security/iam/` |
-| `rvn-aws-kms` | AWS KMS Key | v0.2.1 | `security/kms/` |
+| `rvn-aws-kms` | AWS KMS Key | v0.3.0 | `security/kms/` |
 | `rvn-aws-network` | VPC Network | v1.4.0 | `networking/vpc/` |
 | `rvn-aws-secret` | AWS Secret | v1.1.1 | `security/secret/` |
 | `rvn-aws-static` | Static Hosting | v1.10.0 | `hosting/static_site/` |
 | `rvn-cloudfront` | CloudFront CDN | v1.10.0 | `cdn/cloudfront/` |
 | `rvn-ec2-service` | EC2 Service | v2.7.1 | `compute/ec2_service/` |
 | `rvn-ecs-cluster` | ECS Cluster | v2.6.0 | `compute/ecs_cluster/` |
+| `rvn-ecs-jobs` | ECS Jobs | v1.0.0 | `compute/ecs_service/` |
 | `rvn-ecs-nlb` | ECS Network Service | v2.9.0 | `compute/ecs_service/` |
 | `rvn-ecs-web` | ECS Web Service | v2.11.0 | `compute/ecs_service/` |
 | `rvn-ecs-worker` | ECS Worker | v2.7.0 | `compute/ecs_service/` |
 | `rvn-efs` | EFS File System | v1.1.1 | `storage/efs/` |
-| `rvn-eks-addons` | EKS Add-ons | v1.8.0 | `compute/eks/addons/` |
+| `rvn-eks-addons` | EKS Add-ons | v1.9.0 | `compute/eks/addons/` |
 | `rvn-eks-chart` | EKS Helm Chart | v1.0.0 | `compute/eks_service/` |
 | `rvn-eks-cluster` | EKS Cluster | v1.0.0 | `compute/eks/` |
 | `rvn-eks-web` | EKS Web Service | v2.0.0 | `compute/eks_service/` |

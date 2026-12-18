@@ -46,3 +46,36 @@ resource "aws_acm_certificate_validation" "this" {
 
   validation_record_fqdns = local.create_route53_records ? [for r in aws_route53_record.validation : r.fqdn] : [for dvo in aws_acm_certificate.p384.domain_validation_options : dvo.resource_record_name]
 }
+
+################################################################################
+# Retired certificates (optional cleanup of certificates from before 1.2.1)
+################################################################################
+
+# The upgrade to 1.2.1 forgets the old certificate instead of deleting it,
+# because a consumer in another stack may still use it. Listing its ARN here
+# imports it so Terraform can delete it later: add the ARN and apply (import
+# only), then, once nothing uses the certificate, remove the ARN and apply
+# (delete).
+import {
+  for_each = toset(var.retired_certificate_arns)
+  to       = aws_acm_certificate.retired[each.value]
+  id       = each.value
+}
+
+resource "aws_acm_certificate" "retired" {
+  for_each = toset(var.retired_certificate_arns)
+
+  region            = var.region
+  domain_name       = var.domains[0]
+  validation_method = "DNS"
+
+  lifecycle {
+    # Never modify or replace a retired certificate; only import and delete it.
+    ignore_changes = all
+
+    precondition {
+      condition     = each.value != aws_acm_certificate.p384.arn
+      error_message = "retired_certificate_arns must not contain this module's current certificate (certificate_arn)."
+    }
+  }
+}

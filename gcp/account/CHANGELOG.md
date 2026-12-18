@@ -12,6 +12,17 @@ must match `VERSION`.
 - Reports go only to Ravion's API or the same callback path on loopback for
   local development. This release changes no Google Cloud permissions.
 
+## 1.3.0
+
+- Several Ravion connections can share one Google Cloud project. Each
+  connection's service accounts and custom roles are named after it:
+  `ravion-read-<suffix>` and `ravion_read_<suffix>`, where the suffix is the
+  first 8 hex digits of the SHA-256 of the connection id. Its workload
+  identity pool is `ravion-<suffix>-<random>`, with a random part chosen once
+  per install, so reinstalling after removing the setup never reuses a pool id
+  Google still blocks. Running 1.3.0 over 1.2.0 replaces the pool, service
+  accounts and custom roles with ones under the new names.
+
 ## 1.2.0
 
 - The module is published as `rvn-gcp-account` (tag
