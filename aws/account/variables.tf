@@ -8,12 +8,6 @@ variable "ravion_id" {
   }
 }
 
-variable "onboarding_token" {
-  description = "Onboarding token from Ravion's connect dialog. Only sent to callback_url to report the setup back to Ravion; it grants nothing in your AWS account."
-  type        = string
-  sensitive   = true
-}
-
 variable "enable_deployments" {
   description = "Create the role Ravion uses to deploy your services (rvn-<ravion_id>-deployments)."
   type        = bool
@@ -44,13 +38,13 @@ variable "callback_url" {
   default     = "https://api.ravion.com/internal/aws-account/terraform-callback"
 
   validation {
-    condition     = can(regex("^https://", var.callback_url)) || can(regex("^http://(localhost|127\\.0\\.0\\.1)(:[0-9]+)?/", var.callback_url))
-    error_message = "callback_url must be https:// (http:// is only accepted for localhost)."
+    condition     = can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/internal/aws-account/terraform-callback$", var.callback_url))
+    error_message = "Use the default Ravion callback URL or the same path on http://localhost or http://127.0.0.1 for local development."
   }
 }
 
 variable "send_callback" {
-  description = "Report the setup to Ravion. Leave on: Ravion only uses the roles after the report, once it has checked it can assume them."
+  description = "Report the setup and disconnection to Ravion using RAVION_API_TOKEN from the environment. Ravion only uses the roles after verifying the report."
   type        = bool
   default     = true
 }

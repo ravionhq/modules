@@ -28,21 +28,34 @@ locals {
 resource "terraform_data" "callback" {
   count = var.send_callback ? 1 : 0
 
-  # Reports again when the roles change, when any role's permissions or trust
-  # change, and when a new onboarding token is supplied: applying with a fresh
-  # token from Ravion is how to ask Ravion to check the roles again.
+  # Key rotation alone never replaces the report. Use -replace to recheck.
   triggers_replace = [
     local.callback_body,
     sha256(jsonencode(local.ravion_policy_documents)),
-    sha256(var.onboarding_token),
+    var.callback_url,
   ]
 
   provisioner "local-exec" {
-    command = "curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 5 --retry-all-errors --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
+    # Only the shell reads the key. Pass the header on stdin, not in argv,
+    # and never print the response (even an error could echo the header).
+    command = <<-EOT
+      set +x
+      case "$RAVION_API_TOKEN" in
+        ''|*[[:space:]]*) echo 'Set RAVION_API_TOKEN to a Ravion API key before applying.' >&2; exit 1 ;;
+      esac
+      status=$(curl --disable --no-location --globoff --noproxy localhost,127.0.0.1 \
+        --silent --fail --output /dev/null --write-out '%%{http_code}' \
+        --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 5 --retry-all-errors --retry-delay 5 \
+        --header @- --header 'Content-Type: application/json' --data-raw "$RAVION_CALLBACK_BODY" "$RAVION_CALLBACK_URL" <<HEADERS
+      Authorization: Bearer $RAVION_API_TOKEN
+      HEADERS
+      ) && case "$status" in 2??) exit 0 ;; esac
+      echo "Ravion AWS callback failed (HTTP $status). Check connectivity and RAVION_API_TOKEN." >&2
+      exit 1
+    EOT
     environment = {
-      RAVION_CALLBACK_URL     = var.callback_url
-      RAVION_CALLBACK_BODY    = local.callback_body
-      RAVION_ONBOARDING_TOKEN = var.onboarding_token
+      RAVION_CALLBACK_URL  = var.callback_url
+      RAVION_CALLBACK_BODY = local.callback_body
     }
   }
 
@@ -67,17 +80,13 @@ resource "terraform_data" "callback" {
 # never holds up apply or destroy for long.
 
 # On terraform destroy, tells Ravion the roles are going away before they are
-# deleted, so it stops using them. Best effort: destroy continues if Ravion
-# cannot be reached or the token has expired. The values live in input,
-# because a destroy-time provisioner can only read its own resource; a new
-# token or turning send_callback off updates input in place without
-# replacing it, so neither sends a disconnect. With send_callback off, a
-# destroy reports nothing either.
+# deleted. A destroy-time provisioner can only read its own resource: store
+# the non-secret settings, never the key. Turning send_callback off updates
+# input in place, so it sends no disconnect then or at destroy.
 resource "terraform_data" "disconnect" {
   input = {
-    send  = var.send_callback
-    url   = var.callback_url
-    token = var.onboarding_token
+    send = var.send_callback
+    url  = var.callback_url
     body = jsonencode({
       event     = "destroy"
       ravion_id = var.ravion_id
@@ -87,12 +96,24 @@ resource "terraform_data" "disconnect" {
   provisioner "local-exec" {
     when       = destroy
     on_failure = continue
-    command    = "[ \"$RAVION_SEND_CALLBACK\" = true ] || exit 0; curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 3 --retry-delay 5 -X POST \"$RAVION_CALLBACK_URL\" -H \"Authorization: Bearer $RAVION_ONBOARDING_TOKEN\" -H 'Content-Type: application/json' --data \"$RAVION_CALLBACK_BODY\""
+    command    = <<-EOT
+      set +x
+      [ "$RAVION_SEND_CALLBACK" = true ] || exit 0
+      case "$RAVION_API_TOKEN" in
+        ''|*[[:space:]]*) echo 'Skipping Ravion disconnect: set RAVION_API_TOKEN to report it.' >&2; exit 0 ;;
+      esac
+      curl --disable --no-location --globoff --noproxy localhost,127.0.0.1 \
+        --silent --fail --output /dev/null \
+        --connect-timeout 10 --max-time 20 --retry-max-time 40 --retry 3 --retry-delay 5 \
+        --header @- --header 'Content-Type: application/json' --data-raw "$RAVION_CALLBACK_BODY" "$RAVION_CALLBACK_URL" <<HEADERS
+      Authorization: Bearer $RAVION_API_TOKEN
+      HEADERS
+    EOT
     environment = {
-      RAVION_SEND_CALLBACK    = tostring(self.input.send)
-      RAVION_CALLBACK_URL     = self.input.url
-      RAVION_CALLBACK_BODY    = self.input.body
-      RAVION_ONBOARDING_TOKEN = self.input.token
+      # Validate the saved URL too: destroy does not use var.callback_url.
+      RAVION_SEND_CALLBACK = tostring(self.input.send && can(regex("^(https://api\\.ravion\\.com|http://(localhost|127\\.0\\.0\\.1)(:[0-9]{1,5})?)/internal/aws-account/terraform-callback$", self.input.url)))
+      RAVION_CALLBACK_URL  = self.input.url
+      RAVION_CALLBACK_BODY = self.input.body
     }
   }
 

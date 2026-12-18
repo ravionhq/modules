@@ -4,6 +4,14 @@ Customer-facing. Each entry says what Ravion can do in the project after
 running that version, in plain words. The newest version is at the top and
 must match `VERSION`.
 
+## 2.0.0
+
+- **Breaking change:** the setup now reports to Ravion with your personal or service-account API
+  key. Remove the old onboarding argument and set `RAVION_API_TOKEN` in the
+  environment running `apply`. The key is not stored in Terraform state.
+- Reports go only to Ravion's API or the same callback path on loopback for
+  local development. This release changes no Google Cloud permissions.
+
 ## 1.2.0
 
 - The module is published as `rvn-gcp-account` (tag
