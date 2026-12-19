@@ -17,35 +17,13 @@ resource "aws_dynamodb_table" "this" {
 
   deletion_protection_enabled = var.deletion_protection_enabled
 
+  # Only the table's own keys and local secondary index keys are declared here.
+  # Global secondary index keys are declared on aws_dynamodb_global_secondary_index.this.
   dynamic "attribute" {
-    for_each = var.attributes
+    for_each = local.table_attributes
     content {
       name = attribute.value.name
       type = attribute.value.type
-    }
-  }
-
-  dynamic "global_secondary_index" {
-    for_each = var.global_secondary_indexes
-    content {
-      name               = global_secondary_index.value.name
-      projection_type    = global_secondary_index.value.projection_type
-      non_key_attributes = global_secondary_index.value.non_key_attributes
-      read_capacity      = local.is_provisioned ? global_secondary_index.value.read_capacity : null
-      write_capacity     = local.is_provisioned ? global_secondary_index.value.write_capacity : null
-
-      key_schema {
-        attribute_name = global_secondary_index.value.hash_key
-        key_type       = "HASH"
-      }
-
-      dynamic "key_schema" {
-        for_each = global_secondary_index.value.range_key != null ? [global_secondary_index.value.range_key] : []
-        content {
-          attribute_name = key_schema.value
-          key_type       = "RANGE"
-        }
-      }
     }
   }
 
@@ -122,7 +100,6 @@ resource "aws_dynamodb_table" "this" {
     ignore_changes = [
       read_capacity,
       write_capacity,
-      global_secondary_index,
     ]
   }
 }

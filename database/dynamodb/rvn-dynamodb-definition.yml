@@ -1,0 +1,714 @@
+definition:
+  type: rvn-dynamodb
+  name: DynamoDB Table
+  description: Creates and manages an Amazon DynamoDB table with on-demand or autoscaled provisioned capacity, secondary indexes, encryption, point-in-time recovery, streams, and CloudWatch alarms.
+release:
+  version: 0.1.0
+  description: Create DynamoDB tables with on-demand or autoscaled provisioned capacity, secondary indexes, KMS encryption, point-in-time recovery, TTL, streams, and throttle alarms.
+module:
+  inputs:
+    - $include: ../../partials/inputs/aws-account.yml
+    - $include: ../../partials/inputs/aws-region.yml
+    - id: section_table
+      label: Table
+      type: section
+    - default: <<project.given_id>>-<<environment.given_id>>-<<module.given_id>>
+      description: Must be unique in the AWS account and region. Also prefixes the alarm and autoscaling policy names.
+      id: name
+      immutable: true
+      label: Table name
+      patterns:
+        - message: 3-255 letters, numbers, underscores, hyphens, or periods.
+          pattern: ^[a-zA-Z0-9_.-]{3,255}$
+      required: true
+      type: string
+    - default: STANDARD
+      description: Standard-IA lowers storage cost and raises read and write cost.
+      id: table_class
+      label: Table class
+      type: string
+      values:
+        - label: Standard
+          value: STANDARD
+        - label: Standard-Infrequent Access
+          value: STANDARD_INFREQUENT_ACCESS
+    - default: true
+      description: Blocks deleting the table, including by destroying this module. Turn off and apply before destroying.
+      id: deletion_protection_enabled
+      label: Deletion protection
+      type: boolean
+    - id: section_keys
+      label: Primary key
+      type: section
+    - description: Attribute name.
+      id: hash_key
+      immutable: true
+      label: Partition key
+      patterns:
+        - message: 1-255 characters.
+          pattern: ^.{1,255}$
+      placeholder: pk
+      required: true
+      type: string
+    - default: S
+      id: hash_key_type
+      immutable: true
+      label: Partition key type
+      type: string
+      values:
+        - label: String
+          value: S
+        - label: Number
+          value: "N"
+        - label: Binary
+          value: B
+    - description: Attribute name. Leave blank for a table keyed by partition key only.
+      id: range_key
+      immutable: true
+      label: Sort key
+      patterns:
+        - message: 1-255 characters.
+          pattern: ^.{1,255}$
+      placeholder: sk
+      required: false
+      type: string
+    - default: S
+      description: Used only when a sort key is set.
+      id: range_key_type
+      immutable: true
+      label: Sort key type
+      type: string
+      values:
+        - label: String
+          value: S
+        - label: Number
+          value: "N"
+        - label: Binary
+          value: B
+    - id: section_capacity
+      label: Capacity
+      type: section
+    - default: PAY_PER_REQUEST
+      description: On-demand bills per request. Provisioned bills for capacity units that autoscale within the ranges you set, on the table and every global secondary index.
+      id: billing_mode
+      label: Capacity mode
+      type: string
+      values:
+        - description: Pay per request with no capacity planning.
+          label: On-demand
+          value: PAY_PER_REQUEST
+        - description: Pay for capacity units that autoscale within the ranges below. Applies to the table and every global secondary index.
+          label: Provisioned
+          value: PROVISIONED
+    - default: 5
+      description: Lower bound for autoscaling, and the capacity the table starts with.
+      id: autoscaling_read_min_capacity
+      label: Minimum read capacity units
+      min: 1
+      required: true
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - default: 100
+      description: Upper bound for autoscaling. Set equal to the minimum for fixed capacity.
+      id: autoscaling_read_max_capacity
+      label: Maximum read capacity units
+      min: << module.input.autoscaling_read_min_capacity >>
+      required: true
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - collapsible: true
+      default: 70
+      description: Consumed share of provisioned read capacity that autoscaling holds.
+      id: autoscaling_read_target_utilization
+      label: Read target utilization (%)
+      max: 90
+      min: 20
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - default: 5
+      description: Lower bound for autoscaling, and the capacity the table starts with.
+      id: autoscaling_write_min_capacity
+      label: Minimum write capacity units
+      min: 1
+      required: true
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - default: 100
+      description: Upper bound for autoscaling. Set equal to the minimum for fixed capacity.
+      id: autoscaling_write_max_capacity
+      label: Maximum write capacity units
+      min: << module.input.autoscaling_write_min_capacity >>
+      required: true
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - collapsible: true
+      default: 70
+      description: Consumed share of provisioned write capacity that autoscaling holds.
+      id: autoscaling_write_target_utilization
+      label: Write target utilization (%)
+      max: 90
+      min: 20
+      show_when:
+        billing_mode: PROVISIONED
+      type: number
+    - id: section_indexes
+      label: Secondary indexes
+      type: section
+    - collapsible: true
+      default: []
+      description: Query the table by a different key. Add or remove indexes at any time. Changing an index's name, keys, or attributes rebuilds it.
+      id: global_secondary_indexes
+      item_inputs:
+        - id: name
+          label: Index name
+          patterns:
+            - message: 3-255 letters, numbers, underscores, hyphens, or periods.
+              pattern: ^[a-zA-Z0-9_.-]{3,255}$
+          required: true
+          type: string
+        - description: Attribute name.
+          id: hash_key
+          label: Partition key
+          patterns:
+            - message: 1-255 characters.
+              pattern: ^.{1,255}$
+          required: true
+          type: string
+        - default: S
+          description: Must match the type used for this attribute elsewhere in the table.
+          id: hash_key_type
+          label: Partition key type
+          type: string
+          values:
+            - label: String
+              value: S
+            - label: Number
+              value: "N"
+            - label: Binary
+              value: B
+        - description: Attribute name. Leave blank for an index keyed by partition key only.
+          id: range_key
+          label: Sort key
+          patterns:
+            - message: 1-255 characters.
+              pattern: ^.{1,255}$
+          required: false
+          type: string
+        - default: S
+          description: Used only when a sort key is set.
+          id: range_key_type
+          label: Sort key type
+          type: string
+          values:
+            - label: String
+              value: S
+            - label: Number
+              value: "N"
+            - label: Binary
+              value: B
+        - default: ALL
+          description: Attributes copied into the index. Projecting fewer lowers storage and write cost.
+          id: projection_type
+          label: Projected attributes
+          type: string
+          values:
+            - label: All attributes
+              value: ALL
+            - label: Keys only
+              value: KEYS_ONLY
+            - label: Keys and selected attributes
+              value: INCLUDE
+        - add_button_label: Add attribute
+          id: non_key_attributes
+          label: Selected attributes
+          required: true
+          show_when:
+            projection_type: INCLUDE
+          type: string_array
+      item_label: Global secondary index
+      item_title:
+        fallback: Global secondary index
+        template: "{name}"
+      label: Global secondary indexes
+      required: false
+      type: object_array
+    - collapsible: true
+      default: []
+      description: Query within a partition by a different sort key. Requires a table sort key.
+      id: local_secondary_indexes
+      immutable: true
+      item_inputs:
+        - id: name
+          label: Index name
+          patterns:
+            - message: 3-255 letters, numbers, underscores, hyphens, or periods.
+              pattern: ^[a-zA-Z0-9_.-]{3,255}$
+          required: true
+          type: string
+        - description: Attribute name.
+          id: range_key
+          label: Sort key
+          patterns:
+            - message: 1-255 characters.
+              pattern: ^.{1,255}$
+          required: true
+          type: string
+        - default: S
+          description: Must match the type used for this attribute elsewhere in the table.
+          id: range_key_type
+          label: Sort key type
+          type: string
+          values:
+            - label: String
+              value: S
+            - label: Number
+              value: "N"
+            - label: Binary
+              value: B
+        - default: ALL
+          description: Attributes copied into the index. Projecting fewer lowers storage and write cost.
+          id: projection_type
+          label: Projected attributes
+          type: string
+          values:
+            - label: All attributes
+              value: ALL
+            - label: Keys only
+              value: KEYS_ONLY
+            - label: Keys and selected attributes
+              value: INCLUDE
+        - add_button_label: Add attribute
+          id: non_key_attributes
+          label: Selected attributes
+          required: true
+          show_when:
+            projection_type: INCLUDE
+          type: string_array
+      item_label: Local secondary index
+      item_title:
+        fallback: Local secondary index
+        template: "{name}"
+      label: Local secondary indexes
+      required: false
+      type: object_array
+    - id: section_data_protection
+      label: Encryption & recovery
+      type: section
+    - default: true
+      description: Encrypts with a KMS key in your account, which adds KMS request charges and CloudTrail visibility. Off uses the free AWS owned key. Tables are always encrypted at rest.
+      id: server_side_encryption_enabled
+      label: KMS encryption
+      type: boolean
+    - collapsible: true
+      description: Customer managed key. Leave blank to use the AWS managed key (aws/dynamodb).
+      id: server_side_encryption_kms_key_arn
+      label: KMS key ARN
+      patterns:
+        - message: Invalid KMS key ARN.
+          pattern: ^arn:aws(-us-gov|-cn|-iso|-iso-b|-iso-e|-iso-f)?:kms:[a-z0-9-]+:[0-9]{12}:key/[A-Za-z0-9-]+$
+      placeholder: arn:aws:kms:us-east-1:123456789012:key/abc-123
+      required: false
+      show_when:
+        server_side_encryption_enabled: true
+      type: string
+    - default: true
+      description: Continuous backups that restore the table to any second in the last 35 days. Billed by table size.
+      id: point_in_time_recovery_enabled
+      label: Point-in-time recovery
+      type: boolean
+    - id: section_ttl
+      label: Time to live
+      type: section
+    - default: false
+      description: Deletes expired items in the background at no cost. Deletion can lag expiry by days.
+      id: ttl_enabled
+      label: Time to live (TTL)
+      type: boolean
+    - description: Number attribute holding each item's expiry time in Unix epoch seconds.
+      id: ttl_attribute_name
+      label: TTL attribute
+      patterns:
+        - message: 1-255 characters.
+          pattern: ^.{1,255}$
+      placeholder: expires_at
+      required: true
+      show_when:
+        ttl_enabled: true
+      type: string
+    - id: section_streams
+      label: Streams
+      type: section
+    - default: false
+      description: Records item changes for 24 hours so Lambda functions and other consumers can react to them.
+      id: stream_enabled
+      label: DynamoDB Streams
+      type: boolean
+    - default: NEW_AND_OLD_IMAGES
+      description: Changing this on a table with streams enabled replaces the stream and its ARN.
+      id: stream_view_type
+      label: Stream view type
+      show_when:
+        stream_enabled: true
+      type: string
+      values:
+        - description: The item before and after the change.
+          label: New and old images
+          value: NEW_AND_OLD_IMAGES
+        - description: The item after the change.
+          label: New image
+          value: NEW_IMAGE
+        - description: The item before the change.
+          label: Old image
+          value: OLD_IMAGE
+        - description: Only the key attributes of the changed item.
+          label: Keys only
+          value: KEYS_ONLY
+    - id: section_observability
+      label: Observability
+      type: section
+    - default: true
+      description: Alarms on throttled reads and writes to the table. Index throttling is not covered. Alarms notify nobody until you add an action below.
+      id: cloudwatch_alarms_creation_enabled
+      label: CloudWatch alarms
+      type: boolean
+    - collapsible: true
+      default: 10
+      description: Triggers above this total of throttled read events per period.
+      id: cloudwatch_read_throttle_threshold
+      label: Read throttle alarm threshold
+      min: 0
+      show_when:
+        cloudwatch_alarms_creation_enabled: true
+      type: number
+    - collapsible: true
+      default: 10
+      description: Triggers above this total of throttled write events per period.
+      id: cloudwatch_write_throttle_threshold
+      label: Write throttle alarm threshold
+      min: 0
+      show_when:
+        cloudwatch_alarms_creation_enabled: true
+      type: number
+    - $include: ../../partials/inputs/cloudwatch-alarm-common-inputs.yml
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/tags.yml
+    - $include: ../../partials/inputs/terraform-settings.yml
+    - $include: ../../partials/inputs/execution-environment.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack.yml
+    with:
+      base_path: database/dynamodb
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        attributes: >-
+          << ([{"name": module.input.hash_key, "type": module.input.hash_key_type || "S"}]
+          + (module.input.range_key ? [{"name": module.input.range_key, "type": module.input.range_key_type || "S"}] : [])
+          + flatten(map(module.input.global_secondary_indexes || [], [{"name": #.hash_key, "type": #.hash_key_type || "S"}]
+          + (#.range_key ? [{"name": #.range_key, "type": #.range_key_type || "S"}] : [])))
+          + map(module.input.local_secondary_indexes || [], {"name": #.range_key, "type": #.range_key_type || "S"})) | uniq() >>
+        autoscaling_enabled: << module.input.billing_mode == "PROVISIONED" >>
+        autoscaling_indexes: >-
+          << module.input.billing_mode == "PROVISIONED" ? fromPairs(map(module.input.global_secondary_indexes || [],
+          [#.name, {"read": {"min_capacity": module.input.autoscaling_read_min_capacity, "max_capacity":
+          module.input.autoscaling_read_max_capacity, "target_utilization": module.input.autoscaling_read_target_utilization},
+          "write": {"min_capacity": module.input.autoscaling_write_min_capacity, "max_capacity":
+          module.input.autoscaling_write_max_capacity, "target_utilization":
+          module.input.autoscaling_write_target_utilization}}])) : {} >>
+        autoscaling_read: >-
+          << module.input.billing_mode == "PROVISIONED" ? {"min_capacity": module.input.autoscaling_read_min_capacity,
+          "max_capacity": module.input.autoscaling_read_max_capacity, "target_utilization":
+          module.input.autoscaling_read_target_utilization} : nil >>
+        autoscaling_write: >-
+          << module.input.billing_mode == "PROVISIONED" ? {"min_capacity": module.input.autoscaling_write_min_capacity,
+          "max_capacity": module.input.autoscaling_write_max_capacity, "target_utilization":
+          module.input.autoscaling_write_target_utilization} : nil >>
+        billing_mode: << module.input.billing_mode >>
+        cloudwatch_alarm_actions: << module.input.cloudwatch_alarm_actions >>
+        cloudwatch_alarm_evaluation_periods: << module.input.cloudwatch_alarm_evaluation_periods >>
+        cloudwatch_alarm_period: << module.input.cloudwatch_alarm_period >>
+        cloudwatch_alarms_creation_enabled: << module.input.cloudwatch_alarms_creation_enabled >>
+        cloudwatch_ok_actions: << module.input.cloudwatch_ok_actions >>
+        cloudwatch_read_throttle_threshold: << module.input.cloudwatch_read_throttle_threshold >>
+        cloudwatch_write_throttle_threshold: << module.input.cloudwatch_write_throttle_threshold >>
+        deletion_protection_enabled: << module.input.deletion_protection_enabled >>
+        global_secondary_indexes: >-
+          << map(module.input.global_secondary_indexes || [], {"name": #.name, "hash_key": #.hash_key, "range_key":
+          #.range_key || nil, "projection_type": #.projection_type || "ALL", "non_key_attributes": #.projection_type ==
+          "INCLUDE" ? #.non_key_attributes : nil, "read_capacity": module.input.billing_mode == "PROVISIONED" ?
+          module.input.autoscaling_read_min_capacity : nil, "write_capacity": module.input.billing_mode == "PROVISIONED" ?
+          module.input.autoscaling_write_min_capacity : nil}) >>
+        hash_key: << module.input.hash_key >>
+        local_secondary_indexes: >-
+          << map(module.input.local_secondary_indexes || [], {"name": #.name, "range_key": #.range_key,
+          "projection_type": #.projection_type || "ALL", "non_key_attributes": #.projection_type == "INCLUDE" ?
+          #.non_key_attributes : nil}) >>
+        name: << module.input.name >>
+        point_in_time_recovery_enabled: << module.input.point_in_time_recovery_enabled >>
+        range_key: << module.input.range_key || nil >>
+        read_capacity: << module.input.autoscaling_read_min_capacity >>
+        region: << module.input.aws_region >>
+        server_side_encryption_enabled: << module.input.server_side_encryption_enabled >>
+        server_side_encryption_kms_key_arn: << module.input.server_side_encryption_kms_key_arn || nil >>
+        stream_enabled: << module.input.stream_enabled >>
+        stream_view_type: << module.input.stream_view_type >>
+        table_class: << module.input.table_class >>
+        tags:
+          $include: ../../partials/stack/ravion-tags.yml
+        ttl_attribute_name: << module.input.ttl_attribute_name >>
+        ttl_enabled: << module.input.ttl_enabled >>
+        write_capacity: << module.input.autoscaling_write_min_capacity >>
+  ui:
+    links: |-
+      <<
+      stack.output.table_name && stack.output.region ?
+      [{"name":"DynamoDB table","href":"https://" + stack.output.region + ".console.aws.amazon.com/dynamodbv2/home?region=" + stack.output.region + "#table?name=" + stack.output.table_name}] :
+      []
+      >>
+    metrics:
+      - id: consumed_read_capacity
+        name: Consumed read capacity units
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: ConsumedReadCapacityUnits
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Sum
+          type: cloudwatch
+        type: line
+      - id: consumed_write_capacity
+        name: Consumed write capacity units
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: ConsumedWriteCapacityUnits
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Sum
+          type: cloudwatch
+        type: line
+      - enabled: << module.input.billing_mode == "PROVISIONED" >>
+        id: provisioned_read_capacity
+        name: Provisioned read capacity units
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: ProvisionedReadCapacityUnits
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Average
+          type: cloudwatch
+        type: line
+      - enabled: << module.input.billing_mode == "PROVISIONED" >>
+        id: provisioned_write_capacity
+        name: Provisioned write capacity units
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: ProvisionedWriteCapacityUnits
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Average
+          type: cloudwatch
+        type: line
+      - id: read_throttle_events
+        name: Read throttle events
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: ReadThrottleEvents
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Sum
+          type: cloudwatch
+        type: line
+      - id: write_throttle_events
+        name: Write throttle events
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          name: WriteThrottleEvents
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Sum
+          type: cloudwatch
+        type: line
+      - id: successful_request_latency
+        name: Request latency by operation
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          group_by: Operation
+          name: SuccessfulRequestLatency
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Average
+          type: cloudwatch
+        type: line
+      - id: system_errors
+        name: System errors by operation
+        source:
+          aws_account_id: << module.input.aws_account_id >>
+          dimensions:
+            TableName: << stack.output.table_name >>
+          group_by: Operation
+          name: SystemErrors
+          namespace: AWS/DynamoDB
+          region: << stack.output.region >>
+          statistic: Sum
+          type: cloudwatch
+        type: line
+  readme: |
+    Creates and manages an Amazon DynamoDB table with on-demand or autoscaled provisioned capacity, secondary indexes, encryption, point-in-time recovery, streams, and CloudWatch alarms.
+
+    ## Overview
+
+    Use this module to create one DynamoDB table for key-value and document data. You describe the primary key, choose how capacity is billed, and optionally add secondary indexes, time to live, and a change stream. Deletion protection, KMS encryption, point-in-time recovery, and throttle alarms are on by default.
+
+    DynamoDB is a regional service reached through the AWS API, so the table needs no VPC network. Workloads reach it with IAM permissions on the table ARN, which the stack exports as the `table_arn` output.
+
+    ## Use cases
+
+    | Scenario | Benefit |
+    | --- | --- |
+    | Application data looked up by key | Consistent low-latency reads and writes with no servers to manage. |
+    | Sessions, caches, and idempotency keys | Time to live removes expired items without paying for deletes. |
+    | Spiky or unknown traffic | On-demand capacity bills per request and needs no capacity planning. |
+    | Steady, predictable traffic | Provisioned capacity with autoscaling costs less per request. |
+    | Event-driven processing | Streams deliver item changes to Lambda functions and other consumers. |
+
+    ## Primary key
+
+    Every item is identified by its Partition key, or by Partition key plus Sort key when a sort key is set. Each key attribute is a String, Number, or Binary. DynamoDB cannot change a table's primary key, so these fields are locked after the table is created.
+
+    Only key attributes are declared. The module declares the table's keys and every index key for you, and all other item attributes need no schema.
+
+    ## Capacity
+
+    | Capacity mode | How it bills | When to use it |
+    | --- | --- | --- |
+    | On-demand | Per read and write request | New tables, spiky traffic, and workloads you have not measured yet. |
+    | Provisioned | Per provisioned capacity unit per hour | Steady traffic where the lower unit price outweighs capacity planning. |
+
+    Provisioned tables always autoscale. Read and write capacity scale separately between their minimum and maximum units to hold the target utilization, which defaults to 70 percent. The table starts at the minimum. Set the minimum and maximum to the same value for fixed capacity. The same ranges apply to every global secondary index, because a write to the table also writes to its indexes and an under-provisioned index throttles table writes.
+
+    You can change a table from provisioned to on-demand later. Changing from on-demand to provisioned is supported for tables without global secondary indexes. For a table that has them, DynamoDB needs every index's capacity in the same request as the table's, so make that switch once with `aws dynamodb update-table`, then change Capacity mode here.
+
+    ## Secondary indexes
+
+    | Index type | Key | When it can be created |
+    | --- | --- | --- |
+    | Global secondary index | Its own partition key and optional sort key | With the table or any time later |
+    | Local secondary index | The table's partition key with a different sort key | Only with the table |
+
+    Each index copies All attributes, Keys only, or Keys and selected attributes from the table. Projecting fewer attributes lowers storage and write cost, but queries can only return what the index holds.
+
+    Global secondary indexes can be added, changed, and removed after the table is created. DynamoDB builds a new index from the existing items, which takes longer on a large table, and builds or deletes one index at a time, so change one index per apply on a large table. Changing an index's name, keys, or projection deletes it and builds it again, and queries against it fail until the build finishes. To avoid that, add the new shape under a new name, move readers to it, then remove the old index.
+
+    Local secondary indexes are locked after the table is created, because DynamoDB only creates them with the table. They require a table Sort key.
+
+    An index key attribute that is also used elsewhere in the table must use the same type everywhere.
+
+    ## Encryption and recovery
+
+    DynamoDB always encrypts tables at rest. KMS encryption chooses the key:
+
+    | KMS encryption | KMS key ARN | Key used |
+    | --- | --- | --- |
+    | On | Blank | AWS managed key `aws/dynamodb` in your account |
+    | On | Set | Your customer managed key |
+    | Off | Hidden | AWS owned key, at no charge |
+
+    Keys in your account add AWS KMS request charges and make key use visible in CloudTrail.
+
+    Point-in-time recovery keeps continuous backups and can restore the table to any second in the last 35 days. AWS bills it by table size. Deletion protection blocks deleting the table, including when this module is destroyed. Turn it off and apply before you destroy the module.
+
+    ## Time to live
+
+    Time to live (TTL) deletes items in the background after the time stored in TTL attribute, a Number attribute holding Unix epoch seconds. Deletes are free and can happen days after an item expires, so filter expired items in queries when exact expiry matters.
+
+    ## Streams
+
+    DynamoDB Streams records item changes for 24 hours. Stream view type selects what each record contains: New and old images, New image, Old image, or Keys only. The stream ARN is exported as the `stream_arn` output for Lambda event source mappings and other consumers. Changing the view type on a table with streams enabled replaces the stream, which changes its ARN.
+
+    ## Observability
+
+    CloudWatch alarms creates alarms for throttled reads and throttled writes. Each one triggers when the total of throttle events in a period is above its threshold for the configured number of consecutive periods. The alarms watch the table itself, not its global secondary indexes. Add Alarm actions, such as an SNS topic ARN, to be notified; without an action the alarms only change state.
+
+    The module dashboard charts consumed read and write capacity, throttle events, request latency by operation, and system errors by operation. Provisioned tables also chart provisioned capacity.
+
+    ## Global tables
+
+    Replica regions are not in the form. Add them with Advanced Terraform variables:
+
+    ```yaml
+    advanced_terraform_variables:
+      replicas:
+        - region_name: eu-west-1
+    ```
+
+    Replicas require DynamoDB Streams turned on with the New and old images view type. Use On-demand capacity for replicated tables, because this module does not configure autoscaling in replica regions.
+
+    ## Configuration
+
+    | Setting | Required | Default | Notes |
+    | --- | --- | --- | --- |
+    | AWS account | Yes | None | AWS account where the table is created. |
+    | Region | Yes | None | AWS Region where the table is created. |
+    | Table name | Yes | Project, environment, and module given IDs | Unique per account and Region. Locked after creation. |
+    | Table class | No | Standard | Standard-Infrequent Access lowers storage cost and raises read and write cost. |
+    | Deletion protection | No | true | Turn off and apply before destroying the module. |
+    | Partition key and type | Yes | Type String | Locked after creation. |
+    | Sort key and type | No | Type String | Leave Sort key blank for a partition-key-only table. Locked after creation. |
+    | Capacity mode | No | On-demand | On-demand or Provisioned. |
+    | Minimum and maximum read capacity units | With Provisioned | 5 and 100 | Autoscaling range for reads on the table and its global secondary indexes. |
+    | Minimum and maximum write capacity units | With Provisioned | 5 and 100 | Autoscaling range for writes on the table and its global secondary indexes. |
+    | Read and write target utilization | No | 70 | Percent of provisioned capacity that autoscaling holds, from 20 to 90. |
+    | Global secondary indexes | No | Empty list | Can be added, changed, and removed later. Changing an index rebuilds it. |
+    | Local secondary indexes | No | Empty list | Require a table Sort key. Locked after creation. |
+    | KMS encryption | No | true | Off uses the AWS owned key. |
+    | KMS key ARN | No | None | Customer managed key. Blank uses the AWS managed key. |
+    | Point-in-time recovery | No | true | Restore to any second in the last 35 days. |
+    | Time to live (TTL) | No | false | Requires TTL attribute. |
+    | DynamoDB Streams | No | false | Stream view type defaults to New and old images. |
+    | CloudWatch alarms | No | true | Read and write throttle alarms with a default threshold of 10 events per period. |
+    | Alarm evaluation periods and period | No | 2 periods of 5 minutes | Consecutive periods that must breach the threshold. |
+    | Alarm actions and OK actions | No | Empty list | For example an SNS topic ARN. |
+    | Tags | No | Standard Ravion tags | Additional tags merged with Ravion ownership and identity tags. |
+    | Terraform execution environment | No | None | Optional runner environment override. |
+    | OpenTofu version override | No | Environment default | Optional OpenTofu version override. |
+    | Ravion Terraform workspace name | No | Generated from project, environment, module, and stack IDs | Backend workspace override. |
+    | Advanced Terraform variables | No | Empty object | Escape hatch for one-off Terraform variable overrides. |
+
+    ## Design decisions
+
+    Secure defaults are on: deletion protection, KMS encryption, and point-in-time recovery. On-demand is the default capacity mode because it needs no sizing and cannot be under-provisioned.
+
+    Provisioned capacity is always autoscaled instead of fixed. Autoscaling changes capacity outside Terraform, so the module leaves the current capacity of the table and of each global secondary index alone on every apply and manages only the autoscaling range.
+
+    Each global secondary index is its own Terraform resource instead of part of the table resource. That keeps the index list editable after creation while index capacity stays with autoscaling.
+
+    Autoscaling cooldowns, per-index autoscaling ranges, replica regions, and operation timeouts stay out of the form and remain available through Advanced Terraform variables.
+
+    Ravion adds standard tags for ownership and traceability. User-provided Tags are merged on top for team, cost, or environment metadata.
+
+    ## Learn more
+
+    - [Core components of Amazon DynamoDB](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html)
+    - [DynamoDB capacity modes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/capacity-mode.html)
+    - [Improving data access with secondary indexes](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/SecondaryIndexes.html)
+    - [DynamoDB encryption at rest](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/EncryptionAtRest.html)
+    - [DynamoDB metrics and dimensions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html)
+    - [Source module](https://github.com/ravionhq/modules/tree/$local.module_tag/database/dynamodb)
