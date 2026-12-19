@@ -37,6 +37,19 @@ app.kubernetes.io/name: {{ include "rvn-eks-web.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{/*
+Pod labels the NetworkPolicies select. With Spot burst on, the On-Demand and
+Spot Deployments share only the instance label, so the policies must select by
+it alone to cover both pools.
+*/}}
+{{- define "rvn-eks-web.networkPolicyPodLabels" -}}
+{{- if .Values.spotBurst.enabled -}}
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- else -}}
+{{ include "rvn-eks-web.selectorLabels" . }}
+{{- end -}}
+{{- end -}}
+
 {{- define "rvn-eks-web.labels" -}}
 helm.sh/chart: {{ include "rvn-eks-web.chart" . }}
 {{ include "rvn-eks-web.selectorLabels" . }}

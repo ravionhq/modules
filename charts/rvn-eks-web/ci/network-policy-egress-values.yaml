@@ -1,0 +1,18 @@
+# An egress allow-list: DNS plus one destination of each kind. Ingress stays
+# unrestricted, so only the egress NetworkPolicy renders.
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/demo-web
+  tag: v1
+networkPolicy:
+  egress:
+    enabled: true
+    to:
+      - release: api
+        ports: [8080]
+      - release: collector
+        namespace: monitoring
+        ports: [4317, 4318]
+      - namespace: logging
+      - cidr: 10.0.0.0/16
+        protocol: UDP
+        ports: [514]
