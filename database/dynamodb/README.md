@@ -5,7 +5,7 @@ Creates an Amazon DynamoDB table with support for on-demand and provisioned bill
 ## Features
 
 - **Flexible billing**: `PAY_PER_REQUEST` (on-demand) or `PROVISIONED`
-- **Secondary indexes**: global (GSI) and local (LSI) with configurable projections
+- **Secondary indexes**: global (GSI) and local (LSI) with configurable projections. Each GSI is its own resource, so GSIs can be added, changed, and removed after the table exists
 - **Streams**: DynamoDB Streams with all four view types
 - **Global tables v2**: declarative multi-region replicas
 - **TTL**: time-based item expiration
@@ -93,7 +93,7 @@ module "dynamodb" {
 }
 ```
 
-> **Note**: When autoscaling is enabled the module ignores drift on `read_capacity` / `write_capacity` / `global_secondary_index` so Terraform does not fight Application Auto Scaling.
+> **Note**: The module ignores drift on the table's `read_capacity` / `write_capacity` and on each GSI's provisioned capacity so Terraform does not fight Application Auto Scaling. Capacity set in the module applies when the table or index is created; change it afterwards through `autoscaling_read`, `autoscaling_write`, and `autoscaling_indexes`.
 
 ### Global table (multi-region replicas)
 
@@ -114,12 +114,35 @@ module "dynamodb" {
 }
 ```
 
+## Global secondary indexes
+
+Each entry in `global_secondary_indexes` becomes an `aws_dynamodb_global_secondary_index` resource, keyed by index name. The table resource declares only its own keys and local secondary index keys.
+
+- **Add or remove an index** by editing the list. DynamoDB builds or deletes one index at a time, so several changes in one apply run in turn. On a large table, change one index per apply so a slow backfill does not time out the next one.
+- **Change an index's keys or projection** and the index is deleted and rebuilt. Queries against it fail until the rebuild finishes. To avoid that, add the new shape under a new name, move readers over, then remove the old index.
+- **Index capacity** on a `PROVISIONED` table defaults to the table's `read_capacity` / `write_capacity` when the index sets none.
+- **Local secondary indexes** can only be created with the table. Changing `local_secondary_indexes` replaces the table.
+- **Switching `billing_mode`** on a table that has GSIs changes the table only. From `PAY_PER_REQUEST` to `PROVISIONED`, DynamoDB may ask for each index's capacity in the same request, which Terraform cannot send from separate resources. If the apply fails for that reason, switch the table once with `aws dynamodb update-table`, giving every index its capacity, then apply again.
+
+### Upgrading from inline indexes
+
+Earlier versions of this module declared GSIs inline on the table. The indexes stay in place on upgrade, but Terraform must be told that they already exist. Add one `import` block per index next to the module block before the first apply with this version:
+
+```hcl
+import {
+  to = module.dynamodb.aws_dynamodb_global_secondary_index.this["by_event_type"]
+  id = "my-app-events,by_event_type" # <table name>,<index name>
+}
+```
+
+Without the import, the apply fails because the index already exists. Remove the blocks after the apply.
+
 ## Requirements
 
 | Name               | Version   |
 | ------------------ | --------- |
 | opentofu/terraform | >= 1.10.0 |
-| aws                | >= 5.0    |
+| aws                | >= 6.44   |
 
 ## Inputs
 
@@ -134,7 +157,7 @@ module "dynamodb" {
 | read_capacity                        | RCUs. Required when provisioned.                                                                | `number`                                                                                                                                                                                                                                                                                                                                                                                              | `null`                                   | no       |
 | write_capacity                       | WCUs. Required when provisioned.                                                                | `number`                                                                                                                                                                                                                                                                                                                                                                                              | `null`                                   | no       |
 | table_class                          | `STANDARD` or `STANDARD_INFREQUENT_ACCESS`.                                                     | `string`                                                                                                                                                                                                                                                                                                                                                                                              | `"STANDARD"`                             | no       |
-| global_secondary_indexes             | List of GSIs.                                                                                   | `list(object({ name = string, hash_key = string, range_key = optional(string), projection_type = string, non_key_attributes = optional(list(string)), read_capacity = optional(number), write_capacity = optional(number) }))`                                                                                                                                                                       | `[]`                                     | no       |
+| global_secondary_indexes             | List of GSIs, one resource each. Capacity defaults to the table's when unset.                   | `list(object({ name = string, hash_key = string, range_key = optional(string), projection_type = string, non_key_attributes = optional(list(string)), read_capacity = optional(number), write_capacity = optional(number) }))`                                                                                                                                                                       | `[]`                                     | no       |
 | local_secondary_indexes              | List of LSIs. Requires `range_key`.                                                             | `list(object({ name = string, range_key = string, projection_type = string, non_key_attributes = optional(list(string)) }))`                                                                                                                                                                                                                                                                         | `[]`                                     | no       |
 | ttl_enabled                          | Enable TTL.                                                                                     | `bool`                                                                                                                                                                                                                                                                                                                                                                                                | `false`                                  | no       |
 | ttl_attribute_name                   | Attribute used for TTL.                                                                         | `string`                                                                                                                                                                                                                                                                                                                                                                                              | `""`                                     | no       |
@@ -157,7 +180,7 @@ module "dynamodb" {
 | cloudwatch_read_throttle_threshold   | `ReadThrottleEvents` alarm threshold.                                                           | `number`                                                                                                                                                                                                                                                                                                                                                                                              | `10`                                     | no       |
 | cloudwatch_write_throttle_threshold  | `WriteThrottleEvents` alarm threshold.                                                          | `number`                                                                                                                                                                                                                                                                                                                                                                                              | `10`                                     | no       |
 | cloudwatch_system_errors_threshold   | `SystemErrors` alarm threshold.                                                                 | `number`                                                                                                                                                                                                                                                                                                                                                                                              | `5`                                      | no       |
-| timeouts                             | Override create/update/delete timeouts.                                                         | `object({ create = optional(string), update = optional(string), delete = optional(string) })`                                                                                                                                                                                                                                                                                                         | `{}`                                     | no       |
+| timeouts                             | Override create/update/delete timeouts for the table and each GSI.                              | `object({ create = optional(string), update = optional(string), delete = optional(string) })`                                                                                                                                                                                                                                                                                                         | `{}`                                     | no       |
 
 ## Outputs
 
@@ -173,6 +196,7 @@ module "dynamodb" {
 | stream_arn                          | DynamoDB Stream ARN (null when disabled).                    |
 | stream_label                        | DynamoDB Stream label (null when disabled).                  |
 | global_secondary_index_names        | Names of configured GSIs.                                    |
+| global_secondary_index_arns         | Map of GSI ARNs, keyed by index name.                        |
 | local_secondary_index_names         | Names of configured LSIs.                                    |
 | autoscaling_table_read_target_arn   | Read autoscaling target ARN (null when disabled).            |
 | autoscaling_table_write_target_arn  | Write autoscaling target ARN (null when disabled).           |

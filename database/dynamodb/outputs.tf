@@ -57,7 +57,12 @@ output "stream_label" {
 
 output "global_secondary_index_names" {
   description = "List of GSI names configured on the table."
-  value       = [for gsi in var.global_secondary_indexes : gsi.name]
+  value       = [for gsi in var.global_secondary_indexes : aws_dynamodb_global_secondary_index.this[gsi.name].index_name]
+}
+
+output "global_secondary_index_arns" {
+  description = "Map of GSI ARNs, keyed by index name."
+  value       = { for k, v in aws_dynamodb_global_secondary_index.this : k => v.arn }
 }
 
 output "local_secondary_index_names" {
