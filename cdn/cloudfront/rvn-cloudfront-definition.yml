@@ -3,8 +3,8 @@ definition:
   name: CloudFront CDN
   description: CloudFront CDN distribution that serves web applications and private S3 buckets from ECS services, standalone ALBs, S3 origins, and other custom origins.
 release:
-  version: 1.11.0
-  description: Add an optional real-time log config for the default and custom cache behaviors, and fix real-time log configs set through Advanced Terraform variables being ignored.
+  version: 1.10.1
+  description: Fix real-time log configs set through Advanced Terraform variables being ignored.
 module:
   inputs:
     - $include: ../../partials/inputs/aws-account.yml
@@ -785,16 +785,6 @@ module:
       show_when:
         logging_enabled: true
       default: 365
-    - id: realtime_log_config_arn
-      label: Real-time log config ARN
-      type: string
-      description: Existing CloudFront real-time log configuration for the default and all custom cache behaviors. Works independently of access logging; AWS charges per log line.
-      collapsible: true
-      placeholder: arn:aws:cloudfront::123456789012:realtime-log-config/my-config
-      required: false
-      patterns:
-        - message: Invalid real-time log config ARN. Use the format arn:aws:cloudfront::123456789012:realtime-log-config/name.
-          pattern: ^arn:aws[a-z-]*:cloudfront::[0-9]{12}:realtime-log-config/.+$
     - $include: ../../partials/inputs/misc-section.yml
     - $include: ../../partials/inputs/tags.yml
     - $include: ../../partials/inputs/terraform-settings.yml
@@ -820,7 +810,6 @@ module:
           response_headers_policy_id: >-
             << module.input.response_headers_policy == "custom" ?
             module.input.response_headers_policy_custom_id : (module.input.response_headers_policy || nil) >>
-          realtime_log_config_arn: << module.input.realtime_log_config_arn || nil >>
           target_origin_id: primary
           trusted_key_groups: >-
             << module.input.signed_urls_enabled ? module.input.trusted_key_group_ids : [] >>
@@ -860,8 +849,7 @@ module:
           "HEAD", "OPTIONS", "PATCH", "POST", "PUT"] : #.allowed_methods == "read_options" ? ["GET",
           "HEAD", "OPTIONS"] : ["GET", "HEAD"]), "cache_policy_id": #.cache_policy_id,
           "origin_request_policy_id": (#.origin_request_policy_id || nil), "trusted_key_groups":
-          (#.signed_urls_enabled ? #.trusted_key_group_ids : []), "realtime_log_config_arn":
-          (module.input.realtime_log_config_arn || nil)}) : [] >>
+          (#.signed_urls_enabled ? #.trusted_key_group_ids : [])}) : [] >>
         origins: >-
           << [{"origin_id": "primary", "domain_name": (module.input.origin_source == "ecs_web_service" ?
           (module.input.origin_vpc_enabled == true ? module.input.origin_vpc_domain_name :
@@ -1089,9 +1077,7 @@ module:
 
     ### Real-time logs
 
-    Set Real-time log config ARN to stream requests to Kinesis Data Streams within seconds, for example to forward them to Datadog through Firehose. It applies to the default cache behavior and every custom cache behavior, and works alongside either access logging destination or with access logging off. Create the real-time log configuration, its Kinesis data stream, and its IAM role yourself; this module only attaches the configuration. AWS charges for real-time logs per log line, plus Kinesis usage.
-
-    To use a different configuration for the default behavior, override `default_cache_behavior.realtime_log_config_arn` in Advanced Terraform variables.
+    To attach an existing CloudFront real-time log configuration, set `default_cache_behavior.realtime_log_config_arn` in Advanced Terraform variables. For custom cache behaviors, override `ordered_cache_behaviors` and set `realtime_log_config_arn` on each one; the override replaces the whole list. AWS charges for real-time logs per log line.
 
     ## Static IPs
 
@@ -1138,7 +1124,6 @@ module:
     | Additional metrics | No | false | Enables all 8 CloudFront additional metrics and their flat CloudWatch cost |
     | CloudFront access logging | No | true | Delivers logs to CloudWatch Logs or S3 |
     | Logging destination | No | CloudWatch Logs | Visible when logging is enabled; CloudWatch shows logs in Ravion |
-    | Real-time log config ARN | No | None | Existing configuration attached to the default and all custom cache behaviors |
     | Tags | No | Standard Ravion tags | Additional tags merged with Ravion ownership tags |
     | Advanced Terraform variables | No | {} | Raw lower-level overrides for exceptional cases |
 
