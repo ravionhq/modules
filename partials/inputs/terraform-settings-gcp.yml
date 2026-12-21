@@ -1,0 +1,11 @@
+# terraform-settings.yml without the AWS IAM runner permissions (on GCP,
+# Terraform runs as the runner VM's attached service account), plus the
+# GCP execution environment the change and destroy pipelines run in.
+- $include: terraform-settings-gcp-common.yml
+- collapsible: true
+  description: Override the Google Cloud execution environment for Terraform runners. Must use the same GCP account as selected above.
+  id: execution_environment_id
+  label: Terraform execution environment
+  required: false
+  type: string
+  values: $values:ravion/execution_environments
