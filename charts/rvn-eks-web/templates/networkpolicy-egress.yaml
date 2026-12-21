@@ -1,0 +1,76 @@
+{{/*
+Egress allow-list. Rendered only when networkPolicy.egress.enabled; the cluster
+must enforce NetworkPolicy for it to have any effect. It is a separate policy
+from the ingress allow-list and lists only Egress in policyTypes, so turning it
+on never changes who may reach this service, and replies to connections the
+service accepted still flow.
+
+Once on, the pods may open connections only to cluster DNS (kube-dns in
+kube-system, UDP and TCP 53) and to the listed destinations. Each destination
+names exactly one kind of peer:
+
+  release              pods of that Helm release in this namespace
+  release + namespace  pods of that Helm release in that namespace
+  namespace            every pod in that namespace
+  cidr                 an IP block, for addresses outside the cluster
+
+and optionally the ports it may be reached on (all ports when empty). Reach an
+in-cluster service through a release or namespace peer, not its Service
+ClusterIP as a cidr: policy engines match the destination pods.
+With no destinations, only DNS is allowed.
+*/}}
+{{- $egress := .Values.networkPolicy.egress }}
+{{- if $egress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-egress" (include "rvn-eks-web.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "rvn-eks-web.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "rvn-eks-web.networkPolicyPodLabels" . | nindent 6 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- range $i, $dest := $egress.to }}
+    {{- if and $dest.cidr (or $dest.release $dest.namespace) }}
+    {{- fail (printf "networkPolicy.egress.to[%d]: set either cidr, or release and/or namespace, not both" $i) }}
+    {{- end }}
+    {{- if not (or $dest.cidr $dest.release $dest.namespace) }}
+    {{- fail (printf "networkPolicy.egress.to[%d]: set release, namespace or cidr" $i) }}
+    {{- end }}
+    {{- $peer := dict }}
+    {{- if $dest.cidr }}
+    {{- $_ := set $peer "ipBlock" (dict "cidr" $dest.cidr) }}
+    {{- end }}
+    {{- if $dest.namespace }}
+    {{- $_ := set $peer "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $dest.namespace)) }}
+    {{- end }}
+    {{- if $dest.release }}
+    {{- $_ := set $peer "podSelector" (dict "matchLabels" (dict "app.kubernetes.io/instance" $dest.release)) }}
+    {{- end }}
+    - to:
+        - {{ toYaml $peer | indent 10 | trim }}
+      {{- with $dest.ports }}
+      ports:
+        {{- range . }}
+        - protocol: {{ default "TCP" $dest.protocol }}
+          port: {{ . }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+{{- end }}
