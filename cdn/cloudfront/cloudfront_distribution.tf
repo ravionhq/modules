@@ -154,6 +154,7 @@ resource "aws_cloudfront_distribution" "this" {
     origin_request_policy_id   = var.default_cache_behavior.origin_request_policy_id
     response_headers_policy_id = var.default_cache_behavior.response_headers_policy_id
     trusted_key_groups         = var.default_cache_behavior.trusted_key_groups
+    realtime_log_config_arn    = var.default_cache_behavior.realtime_log_config_arn
 
     dynamic "function_association" {
       for_each = local.distribution_default_function_associations
@@ -186,6 +187,7 @@ resource "aws_cloudfront_distribution" "this" {
       origin_request_policy_id   = ordered_cache_behavior.value.origin_request_policy_id
       response_headers_policy_id = ordered_cache_behavior.value.response_headers_policy_id
       trusted_key_groups         = ordered_cache_behavior.value.trusted_key_groups
+      realtime_log_config_arn    = ordered_cache_behavior.value.realtime_log_config_arn
 
       dynamic "function_association" {
         for_each = ordered_cache_behavior.value.function_associations
@@ -331,6 +333,7 @@ resource "aws_cloudfront_distribution" "managed" {
     origin_request_policy_id   = var.default_cache_behavior.origin_request_policy_id
     response_headers_policy_id = var.default_cache_behavior.response_headers_policy_id
     trusted_key_groups         = var.default_cache_behavior.trusted_key_groups
+    realtime_log_config_arn    = var.default_cache_behavior.realtime_log_config_arn
 
     dynamic "function_association" {
       for_each = local.distribution_default_function_associations
@@ -363,6 +366,7 @@ resource "aws_cloudfront_distribution" "managed" {
       origin_request_policy_id   = ordered_cache_behavior.value.origin_request_policy_id
       response_headers_policy_id = ordered_cache_behavior.value.response_headers_policy_id
       trusted_key_groups         = ordered_cache_behavior.value.trusted_key_groups
+      realtime_log_config_arn    = ordered_cache_behavior.value.realtime_log_config_arn
 
       dynamic "function_association" {
         for_each = ordered_cache_behavior.value.function_associations

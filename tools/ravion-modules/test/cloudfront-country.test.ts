@@ -56,3 +56,17 @@ it("CloudFront exposes primary origin connection and response timeouts", async (
   assert.match(origins, /"origin_read_timeout": \(module\.input\.origin_source ==\s+"s3_bucket" \? nil : module\.input\.origin_read_timeout\)/);
   assert.match(origins, /"origin_keepalive_timeout":\s+\(module\.input\.origin_source == "s3_bucket" \? nil : module\.input\.origin_keepalive_timeout\)/);
 });
+
+it("CloudFront applies the real-time log config to the default and custom cache behaviors", async () => {
+  const definition = await compileDefinitionFile(resolve(process.cwd(), "../../cdn/cloudfront/rvn-cloudfront-definition.yml"));
+  assert.ok(Array.isArray(definition.module.inputs));
+  const input = definition.module.inputs.map(record).find(candidate => candidate.id === "realtime_log_config_arn");
+  assert.ok(input);
+  assert.equal(input.required, false);
+
+  const stack = record(definition.module.stack);
+  const variables = record(record(record(stack.pipelines).defaults).input).terraform_variables;
+  const behavior = record(record(variables).default_cache_behavior);
+  assert.equal(behavior.realtime_log_config_arn, "<< module.input.realtime_log_config_arn || nil >>");
+  assert.match(String(record(variables).ordered_cache_behaviors), /"realtime_log_config_arn":\s+\(module\.input\.realtime_log_config_arn \|\| nil\)/);
+});

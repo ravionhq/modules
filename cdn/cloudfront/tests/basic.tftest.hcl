@@ -1595,3 +1595,69 @@ run "test_accept_header_cache_key_rejects_explicit_policy" {
     var.accept_header_cache_key_enabled,
   ]
 }
+
+#-------------------------------------------------------------------------------
+# Real-Time Log Tests
+#-------------------------------------------------------------------------------
+
+run "test_realtime_log_config" {
+  command = plan
+  variables {
+    ravion_aws_account_id = "123456789012"
+    module_instance_id    = "minst_test"
+    logging_enabled       = false
+    distributions         = { primary = {} }
+    default_cache_behavior = {
+      target_origin_id        = "s3-origin"
+      viewer_protocol_policy  = "redirect-to-https"
+      realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    }
+    ordered_cache_behaviors = [
+      { path_pattern = "/a/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p", realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/ordered" },
+      { path_pattern = "/b/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p" },
+    ]
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this["primary"].default_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    error_message = "The default cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this["primary"].ordered_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/ordered"
+    error_message = "The ordered cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = try(length(aws_cloudfront_distribution.this["primary"].ordered_cache_behavior[1].realtime_log_config_arn), 0) == 0
+    error_message = "A behavior without a real-time log config must stay without one."
+  }
+}
+
+run "test_realtime_log_config_managed_domains" {
+  command = plan
+  variables {
+    ravion_aws_account_id = "123456789012"
+    module_instance_id    = "minst_test"
+    logging_enabled       = false
+    distributions         = { primary = { managed_domains = ["www.example.com"] } }
+    default_cache_behavior = {
+      target_origin_id        = "s3-origin"
+      viewer_protocol_policy  = "redirect-to-https"
+      realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    }
+    ordered_cache_behaviors = [
+      { path_pattern = "/a/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p", realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/ordered" },
+      { path_pattern = "/b/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p" },
+    ]
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.managed["primary"].default_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    error_message = "The default cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.managed["primary"].ordered_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/ordered"
+    error_message = "The ordered cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = try(length(aws_cloudfront_distribution.managed["primary"].ordered_cache_behavior[1].realtime_log_config_arn), 0) == 0
+    error_message = "A behavior without a real-time log config must stay without one."
+  }
+}
