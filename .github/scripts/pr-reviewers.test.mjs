@@ -119,12 +119,18 @@ test("waits for Argus's first review, except in the sweep of older PRs", async (
   assert.deepEqual(await run({pr: old, reviews: [], sweep: true}), ["octocat"])
 })
 
-test("does not request review below 4/5 or on an incomplete review, even in the sweep", async () => {
+test("does not request review below 4/5, even in the sweep", async () => {
   const created_at = "2025-01-01T00:00:00Z"
   assert.deepEqual(await run({pr: {body: footer(3)}}), [])
   assert.deepEqual(await run({pr: {body: footer(3), created_at}, sweep: true}), [])
-  const incomplete = footer(5).replace("</h2>", "</h2>\nArgus review incomplete")
-  assert.deepEqual(await run({pr: {body: incomplete}}), [])
+})
+
+test("waits for an incomplete review, but the sweep stops waiting after two hours", async () => {
+  const body = footer(5).replace("</h2>", "</h2>\nArgus review incomplete")
+  assert.deepEqual(await run({pr: {body}}), [])
+  assert.deepEqual(await run({pr: {body}, sweep: true}), [])
+  const created_at = "2025-01-01T00:00:00Z"
+  assert.deepEqual(await run({pr: {body, created_at}, sweep: true}), ["octocat"])
 })
 
 test("waits until the agent answers or resolves Argus's threads", async () => {

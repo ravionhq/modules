@@ -198,6 +198,8 @@ jobs:
                 (pullRequest) => agentFor(pullRequest) && !pullRequest.draft,
               )) {
                 try {
+                  // Stop waiting after two hours, so a missing or stuck Argus review cannot leave
+                  // the PR without a reviewer.
                   await requestReview(pr, {
                     waitForArgus:
                       Date.now() - Date.parse(pr.created_at) < 2 * 60 * 60 * 1000,
