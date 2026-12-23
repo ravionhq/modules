@@ -276,8 +276,8 @@ run "manual_start_command_is_supervised" {
   }
 
   assert {
-    condition     = strcontains(aws_ssm_document.deploy.content, "GIT_ASKPASS") && strcontains(aws_ssm_document.deploy.content, "SOURCE_DIRECTORY=\"$SOURCE_ROOT/source\"")
-    error_message = "Manual deploys must authenticate transiently and check source out under the Ravion-managed directory."
+    condition     = !strcontains(aws_ssm_document.deploy.content, "GIT_ASKPASS") && strcontains(aws_ssm_document.deploy.content, "credential.$SOURCE_REPO_ORIGIN.helper=") && strcontains(aws_ssm_document.deploy.content, "SOURCE_DIRECTORY=\"$SOURCE_ROOT/source\"")
+    error_message = "Manual deploys must scope Git credentials to the source origin (without GIT_ASKPASS) and check source out under the Ravion-managed directory."
   }
 
   assert {
