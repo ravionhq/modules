@@ -168,7 +168,7 @@ module "redis" {
 
 Redis and Valkey run commands on one main thread. On a node with several vCPUs, `CPUUtilization` can stay low while that thread is saturated, so also enable the engine CPU alarm. It has its own period (default 60 seconds) and evaluation periods (default 3), separate from the settings the other alarms share.
 
-The engine CPU alarm covers every node set by `replicas_per_node_group` and `num_node_groups`, so it still watches the primary after a failover. Nodes added outside this module are not covered. The CPU, memory, connections, and evictions alarms watch only the first node.
+The engine CPU alarm covers every node set by `replicas_per_node_group` and `num_node_groups`, so it still watches the primary after a failover. The number of alarms follows those inputs, not the live node count. Without cluster mode, this module does not add or remove nodes when `replicas_per_node_group` changes on an existing cache, so keep that input equal to the real replica count or some nodes go unwatched. The CPU, memory, connections, and evictions alarms watch only the first node.
 
 ### Using Existing Security Group
 

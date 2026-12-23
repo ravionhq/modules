@@ -460,6 +460,11 @@ variable "cloudwatch_alarm_engine_cpu_evaluation_periods" {
     condition     = var.cloudwatch_alarm_engine_cpu_evaluation_periods >= 1 && floor(var.cloudwatch_alarm_engine_cpu_evaluation_periods) == var.cloudwatch_alarm_engine_cpu_evaluation_periods
     error_message = "The cloudwatch_alarm_engine_cpu_evaluation_periods must be a whole number of at least 1."
   }
+
+  validation {
+    condition     = var.cloudwatch_alarm_engine_cpu_evaluation_periods * var.cloudwatch_alarm_engine_cpu_period <= (var.cloudwatch_alarm_engine_cpu_period >= 3600 ? 604800 : 86400)
+    error_message = "The engine CPU alarm window (period x evaluation periods) must be at most 1 day, or 7 days with a 3600-second period. CloudWatch rejects longer windows."
+  }
 }
 
 variable "cloudwatch_alarm_engine_cpu_period" {

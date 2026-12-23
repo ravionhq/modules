@@ -201,3 +201,14 @@ run "rejects_a_period_shorter_than_the_metric" {
 
   expect_failures = [var.cloudwatch_alarm_engine_cpu_period]
 }
+
+run "rejects_a_window_longer_than_cloudwatch_allows" {
+  command = plan
+
+  variables {
+    cloudwatch_alarm_engine_cpu_period             = 900
+    cloudwatch_alarm_engine_cpu_evaluation_periods = 97
+  }
+
+  expect_failures = [var.cloudwatch_alarm_engine_cpu_evaluation_periods]
+}
