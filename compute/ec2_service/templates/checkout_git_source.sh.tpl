@@ -41,9 +41,9 @@ else
       ;;
   esac
 
-  SOURCE_REPO_ORIGIN=$(printf '%s' "$SOURCE_REPO" | sed -E 's#^(https?://)([^/@]*@)?([^/]+).*#\1\3#')
+  SOURCE_REPO_ORIGIN=$(printf '%s' "$SOURCE_REPO" | sed -E 's#^(https?://)([^/@]*@)?([^/@]+)(/.*|$)#\1\3#')
   case "$SOURCE_REPO_ORIGIN" in
-    https://?*/*|http://?*/*|https://|http://)
+    *@*|https://?*/*|http://?*/*|https://|http://)
       echo "Git source repository origin could not be parsed" >&2
       exit 1
       ;;

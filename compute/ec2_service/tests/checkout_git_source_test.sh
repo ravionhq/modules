@@ -143,11 +143,14 @@ def render_script(
     return out_path
 
 
-# Fake aws CLI returning x-access-token:ghs_secret_source_token
+# Fake aws CLI returning x-access-token:ghs_secret_source_token and recording calls
 bin_dir = work_dir / "bin"
 bin_dir.mkdir()
+aws_calls_log = work_dir / "aws-calls.log"
 aws_stub = bin_dir / "aws"
-aws_stub.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' '{EXPECTED_USER}:{EXPECTED_PASS}'\n")
+aws_stub.write_text(
+    f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '{aws_calls_log}'\nprintf '%s\\n' '{EXPECTED_USER}:{EXPECTED_PASS}'\n"
+)
 aws_stub.chmod(0o755)
 
 origin_root = work_dir / "origin-http"
@@ -244,10 +247,19 @@ try:
     # Case 3: malformed / non-HTTP(S) source URL fails closed before calling aws
     bad_root = work_dir / "deploy-bad"
     bad_wd_file = work_dir / "bad.wd"
-    for bad_url in ["file:///etc/passwd", "https:///missing-host", "git@:missing-host"]:
+    for bad_url in [
+        "file:///etc/passwd",
+        "https:///missing-host",
+        "https://user@/repo.git",
+        "https://user:pass@/repo.git",
+        "git@:missing-host",
+    ]:
+        if aws_calls_log.exists():
+            aws_calls_log.unlink()
         script_bad = render_script(bad_url, bad_root, bad_wd_file)
         res_bad = subprocess.run(["bash", str(script_bad)], env=env, capture_output=True, text=True)
         assert res_bad.returncode != 0, f"Expected bad URL {bad_url!r} to be rejected"
+        assert not aws_calls_log.exists(), f"Expected bad URL {bad_url!r} to fail before calling aws ssm"
 
     print("PASS: checkout_git_source.sh.tpl scopes credentials to source origin")
 finally:

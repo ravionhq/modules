@@ -3,8 +3,8 @@ definition:
   name: EC2 Service
   description: Runs supervised workloads on a stable EC2 Auto Scaling Group, with optional shared ALB routing and switchable container or manual in-place deploys.
 release:
-  version: 2.7.1
-  description: Manual mode loads environment variables and secrets literally, like Container mode, so values containing characters such as & are no longer split by the shell.
+  version: 2.7.2
+  description: Manual mode scopes Git checkout credentials to the source repository's origin so third-party submodule hosts never receive the source credential.
 module:
   inputs:
     - id: network
