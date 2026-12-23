@@ -3,8 +3,8 @@ definition:
   name: ElastiCache
   description: Creates and manages Amazon ElastiCache for Redis, Valkey, Memcached, or serverless Redis-compatible caches.
 release:
-  version: 1.1.3
-  description: Fix module runs ending in an error after a successful apply because the metrics view could not be built.
+  version: 1.2.0
+  description: Add an optional engine CPU alarm for Redis and Valkey that watches every node, with its own threshold, period, and evaluation periods.
 module:
   inputs:
     - id: network
@@ -562,6 +562,68 @@ module:
       show_when:
         cloudwatch_alarms_creation_enabled: true
       type: number
+    - default: false
+      description: Alarms when the main Redis or Valkey thread is saturated, which CPU utilization can hide on multi-core nodes. Creates one alarm per node.
+      id: cloudwatch_alarm_engine_cpu_enabled
+      label: Engine CPU alarm
+      show_when:
+        cloudwatch_alarms_creation_enabled: true
+        engine:
+          - redis
+          - valkey
+        serverless_enabled: false
+      type: boolean
+    - collapsible: true
+      default: 90
+      description: Percent of one core.
+      id: cloudwatch_alarm_engine_cpu_threshold
+      label: Engine CPU alarm threshold (%)
+      max: 100
+      min: 0
+      show_when:
+        cloudwatch_alarm_engine_cpu_enabled: true
+        cloudwatch_alarms_creation_enabled: true
+        engine:
+          - redis
+          - valkey
+        serverless_enabled: false
+      type: number
+    - collapsible: true
+      default: 3
+      description: Consecutive periods above the threshold before the alarm fires.
+      id: cloudwatch_alarm_engine_cpu_evaluation_periods
+      label: Engine CPU alarm evaluation periods
+      min: 1
+      show_when:
+        cloudwatch_alarm_engine_cpu_enabled: true
+        cloudwatch_alarms_creation_enabled: true
+        engine:
+          - redis
+          - valkey
+        serverless_enabled: false
+      type: number
+    - collapsible: true
+      default: 60
+      description: Separate from the alarm period the other alarms share.
+      id: cloudwatch_alarm_engine_cpu_period
+      label: Engine CPU alarm period
+      show_when:
+        cloudwatch_alarm_engine_cpu_enabled: true
+        cloudwatch_alarms_creation_enabled: true
+        engine:
+          - redis
+          - valkey
+        serverless_enabled: false
+      type: number
+      values:
+        - label: 60 seconds
+          value: 60
+        - label: 5 minutes
+          value: 300
+        - label: 15 minutes
+          value: 900
+        - label: 1 hour
+          value: 3600
     - collapsible: true
       default: 80
       description: Memory utilization threshold in percent.
@@ -656,6 +718,10 @@ module:
         cloudwatch_alarm_actions: << module.input.cloudwatch_alarm_actions >>
         cloudwatch_alarm_connections_threshold: << module.input.cloudwatch_alarm_connections_threshold >>
         cloudwatch_alarm_cpu_threshold: << module.input.cloudwatch_alarm_cpu_threshold >>
+        cloudwatch_alarm_engine_cpu_enabled: << module.input.cloudwatch_alarm_engine_cpu_enabled >>
+        cloudwatch_alarm_engine_cpu_evaluation_periods: << module.input.cloudwatch_alarm_engine_cpu_evaluation_periods >>
+        cloudwatch_alarm_engine_cpu_period: << module.input.cloudwatch_alarm_engine_cpu_period >>
+        cloudwatch_alarm_engine_cpu_threshold: << module.input.cloudwatch_alarm_engine_cpu_threshold >>
         cloudwatch_alarm_evaluation_periods: << module.input.cloudwatch_alarm_evaluation_periods >>
         cloudwatch_alarm_evictions_threshold: << module.input.cloudwatch_alarm_evictions_threshold >>
         cloudwatch_alarm_memory_threshold: << module.input.cloudwatch_alarm_memory_threshold >>
@@ -825,7 +891,9 @@ module:
 
     ## Observability
 
-    CloudWatch dashboard metrics are shown for provisioned Redis or Valkey, Memcached, and serverless caches. CloudWatch alarms are optional. When enabled, the module can alarm on CPU utilization, memory usage, current connections, and evictions.
+    CloudWatch dashboard metrics are shown for provisioned Redis or Valkey, Memcached, and serverless caches. CloudWatch alarms are optional. When enabled, the module can alarm on CPU utilization, memory usage, current connections, and evictions. These alarms watch the first node.
+
+    Redis and Valkey run commands on one main thread, so a multi-core node can show low CPU utilization while that thread is saturated. Turn on the engine CPU alarm to catch this. It creates one alarm per configured node, so the primary is still watched after a failover, and it has its own threshold, period, and evaluation periods.
 
     ## Configuration
 
@@ -852,6 +920,7 @@ module:
     | Serverless usage limits | No | 10 GB and 5000 ECPU/s | Applies only to serverless caches. |
     | Connection string secret | No | true | Stores cache connection details in Secrets Manager. |
     | CloudWatch alarms | No | false | Adds CPU, memory, connection, and eviction alarms. |
+    | Engine CPU alarm | No | false | Adds an engine CPU alarm for every Redis or Valkey node. Requires CloudWatch alarms. |
     | Tags | No | Standard Ravion tags | Additional tags merged with Ravion ownership and identity tags. |
     | Advanced Terraform variables | No | Empty object | Escape hatch for one-off Terraform variable overrides. |
 

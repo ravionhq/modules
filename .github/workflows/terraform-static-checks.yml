@@ -183,6 +183,11 @@ jobs:
               tofu -chdir=networking/alternat init -backend=false
               tofu -chdir=networking/alternat test
 
+          - name: ElastiCache module
+            run: |
+              tofu -chdir=cache/elasticache init -backend=false
+              tofu -chdir=cache/elasticache test
+
           - name: ECR module
             run: |
               tofu -chdir=containers/ecr init -backend=false
