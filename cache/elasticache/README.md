@@ -9,7 +9,7 @@ Creates an ElastiCache cluster with support for Redis, Valkey, Memcached, and El
 - **Cluster Mode**: Redis/Valkey cluster mode (sharding) for horizontal scaling
 - **High Availability**: Multi-AZ with automatic failover
 - **Security**: Encryption at rest, encryption in transit (TLS), and AUTH token support
-- **Monitoring**: Optional CloudWatch alarms for CPU, memory, connections, and evictions
+- **Monitoring**: Optional CloudWatch alarms for CPU, memory, connections, and evictions, plus an opt-in engine CPU alarm on every Redis/Valkey node
 - **Flexible Security Groups**: Create new or use existing security groups
 
 ## Usage
@@ -157,12 +157,18 @@ module "redis" {
   # CloudWatch Alarms
   cloudwatch_alarms_creation_enabled               = true
   cloudwatch_alarm_cpu_threshold         = 75
+  cloudwatch_alarm_engine_cpu_enabled    = true
+  cloudwatch_alarm_engine_cpu_threshold  = 90
   cloudwatch_alarm_memory_threshold      = 80
   cloudwatch_alarm_connections_threshold = 500
   cloudwatch_alarm_actions               = [aws_sns_topic.alerts.arn]
   cloudwatch_ok_actions                  = [aws_sns_topic.alerts.arn]
 }
 ```
+
+Redis and Valkey run commands on one main thread. On a node with several vCPUs, `CPUUtilization` can stay low while that thread is saturated, so also enable the engine CPU alarm. It has its own period (default 60 seconds) and evaluation periods (default 3), separate from the settings the other alarms share.
+
+The engine CPU alarm covers every node set by `replicas_per_node_group` and `num_node_groups`, so it still watches the primary after a failover. The number of alarms follows those inputs, not the live node count. Without cluster mode, this module does not add or remove nodes when `replicas_per_node_group` changes on an existing cache, so keep that input equal to the real replica count or some nodes go unwatched. The CPU, memory, connections, and evictions alarms watch only the first node.
 
 ### Using Existing Security Group
 
@@ -266,6 +272,10 @@ Managed parameter groups created by this module are named `elasticache-${name}` 
 | notification_topic_arn | The ARN of an SNS topic for notifications. | `string` | `null` | no |
 | cloudwatch_alarms_creation_enabled | Create CloudWatch alarms. | `bool` | `false` | no |
 | cloudwatch_alarm_cpu_threshold | CPU utilization threshold (percent). | `number` | `80` | no |
+| cloudwatch_alarm_engine_cpu_enabled | Create an `EngineCPUUtilization` alarm for every Redis/Valkey node. Requires `cloudwatch_alarms_creation_enabled`. | `bool` | `false` | no |
+| cloudwatch_alarm_engine_cpu_threshold | Engine CPU utilization threshold (percent of one core). | `number` | `90` | no |
+| cloudwatch_alarm_engine_cpu_evaluation_periods | Consecutive periods above the engine CPU threshold before the alarm fires. | `number` | `3` | no |
+| cloudwatch_alarm_engine_cpu_period | Engine CPU alarm period in seconds (60, 300, 900, or 3600). | `number` | `60` | no |
 | cloudwatch_alarm_memory_threshold | Memory utilization threshold (percent). | `number` | `80` | no |
 | cloudwatch_alarm_connections_threshold | Current connections threshold. | `number` | `1000` | no |
 | cloudwatch_alarm_actions | A list of ARNs to notify on ALARM state. | `list(string)` | `[]` | no |
@@ -302,7 +312,7 @@ Managed parameter groups created by this module are named `elasticache-${name}` 
 | security_group_arn | The ARN of the security group. |
 | subnet_group_name | The name of the ElastiCache subnet group. |
 | parameter_group_name | The name of the ElastiCache parameter group. Managed groups are named `elasticache-${name}`. |
-| cloudwatch_alarm_arns | Map of CloudWatch alarm ARNs. |
+| cloudwatch_alarm_arns | Map of CloudWatch alarm ARNs. Engine CPU alarms have one key per node, such as `engine_cpu_utilization_001`. |
 | connection_string_secret_arn | The ARN of the Secrets Manager secret holding the connection string. |
 | connection_string_secret_name | The name of the Secrets Manager secret holding the connection string. |
 
