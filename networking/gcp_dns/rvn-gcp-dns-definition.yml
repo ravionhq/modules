@@ -1,3 +1,4 @@
+global: false
 definition:
   type: rvn-gcp-dns
   name: Cloud DNS

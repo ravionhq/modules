@@ -97,9 +97,7 @@ sync by `node tools/ravion-modules/dist/src/cli.js readme` (enforced in CI, and 
 | `rvn-eks-web` | EKS Web Service | v2.0.0 | `compute/eks_service/` |
 | `rvn-eks-worker` | EKS Worker | v2.0.0 | `compute/eks_service/` |
 | `rvn-elasticache` | ElastiCache | v1.1.3 | `cache/elasticache/` |
-| `rvn-gcp-dns` | Cloud DNS | v0.1.0 | `networking/gcp_dns/` |
 | `rvn-gcp-image` | Compute Engine image | v0.1.0 | `compute/gce_image/` |
-| `rvn-gcp-network` | GCP VPC Network | v0.1.0 | `networking/gcp_vpc/` |
 | `rvn-lambda` | Lambda Function | v2.5.0 | `compute/lambda/` |
 | `rvn-rds` | RDS Database | v1.6.0 | `database/rds/` |
 | `rvn-rds-proxy` | RDS Proxy | v0.2.1 | `database/rds-proxy/` |
