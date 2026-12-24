@@ -93,7 +93,7 @@ mock_provider "aws" {
   override_resource {
     target = aws_iam_role.router
     values = {
-      arn = "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-task-apps"
     }
   }
 
@@ -530,8 +530,8 @@ run "router_may_publish_metrics_in_its_namespace_only" {
   command = plan
 
   assert {
-    condition     = aws_iam_role.router.name == "rvn-app-router-apps" && aws_iam_role.router.path == "/"
-    error_message = "The router task role must be named rvn-app-router-<name> with no path"
+    condition     = aws_iam_role.router.name == "rvn-app-router-task-apps" && aws_iam_role.router.path == "/"
+    error_message = "The router task role must be named rvn-app-router-task-<name> with no path, apart from the role an EC2 router runs as"
   }
 
   assert {
@@ -599,6 +599,65 @@ run "ecs_fargate_service_runs_multi_az_with_autoscaling" {
   }
 }
 
+run "a_stopping_task_drains_within_its_stop_timeout" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.router.container_definitions)[0].stopTimeout == 120 && contains(jsondecode(aws_ecs_task_definition.router.container_definitions)[0].command, "100s")
+    error_message = "A stopping task must drain for 100 seconds and be killed no sooner than 120"
+  }
+}
+
+run "traffic_moves_to_the_tasks_once_they_are_healthy" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.router.wait_for_steady_state == true
+    error_message = "The listeners must wait until the service is steady"
+  }
+
+  assert {
+    condition     = { for name, listener in aws_lb_listener.router_attachment : name => listener.port } == { traffic = 8080, redirect = 8081 }
+    error_message = "Both target groups must be on the load balancer before the service exists"
+  }
+
+  assert {
+    condition     = alltrue([for rule in aws_vpc_security_group_ingress_rule.load_balancer : contains([443, 80], rule.from_port)])
+    error_message = "Nobody may reach the attachment listeners"
+  }
+}
+
+run "container_insights_are_off" {
+  command = plan
+
+  assert {
+    condition     = one(aws_ecs_cluster.router.setting).value == "disabled"
+    error_message = "Container Insights bills custom metrics the module does not read"
+  }
+}
+
+run "tasks_have_no_public_ip_by_default" {
+  command = plan
+
+  assert {
+    condition     = aws_ecs_service.router.network_configuration[0].assign_public_ip == false
+    error_message = "Router tasks must have no public IP address unless asked for"
+  }
+}
+
+run "tasks_in_public_subnets_can_have_a_public_ip" {
+  command = plan
+
+  variables {
+    router_public_ip_enabled = true
+  }
+
+  assert {
+    condition     = aws_ecs_service.router.network_configuration[0].assign_public_ip == true
+    error_message = "router_public_ip_enabled must give the router tasks a public IP address"
+  }
+}
+
 run "router_uses_custom_scaling_limits" {
   command = plan
 
@@ -663,7 +722,7 @@ run "outputs_feed_the_apps_block" {
   }
 
   assert {
-    condition     = output.router_role_arn == "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+    condition     = output.router_role_arn == "arn:aws:iam::123456789012:role/rvn-app-router-task-apps"
     error_message = "router_role_arn must be the ARN of the router's ECS task role"
   }
 

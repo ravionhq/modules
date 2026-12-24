@@ -11,18 +11,19 @@ The apps run in sandboxes on the sandbox pool of an existing execution environme
 | Network Load Balancer | Internet-facing, cross-zone, with its own security group |
 | TLS listener on 443 | Terminates TLS with the wildcard certificate and forwards to the router on TCP 8080 |
 | TCP listener on 80 | Forwards to the router on TCP 8081, where plain HTTP is redirected to HTTPS |
+| Two attachment listeners | On ports 8080 and 8081, which the load balancer's security group lets nobody reach. They put the target groups on the load balancer before the service exists, so the public listeners send traffic to the tasks only once they are healthy |
 | Two IP target groups | IP targets (`awsvpc`) with `preserve_client_ip = false`, `proxy_protocol_v2 = true`, and a 30 second deregistration delay, health checked over plain HTTP on `/healthz`, port 8082 |
-| ECS Cluster & Capacity Providers | Dedicated ECS cluster with Container Insights enabled and `FARGATE` / `FARGATE_SPOT` capacity providers |
+| ECS Cluster & Capacity Providers | Dedicated ECS cluster with `FARGATE` / `FARGATE_SPOT` capacity providers |
 | ECS Fargate Task Definition & Service | Fargate service (ARM64 Graviton by default, read-only root filesystem, rolling deployments with circuit-breaker rollback) registered in both target groups |
 | Application Auto Scaling | Target tracking on ECS CPU (70%) and memory (75%) utilization between `router_min_tasks` and `router_max_tasks` |
 | CloudWatch Log Group | `/ecs/<name>-router` for router container logs |
 | Wildcard certificate and DNS record | `*.<name>.<apex>` on Ravion's managed apex, issued through `ravion_aws_acm_certificate` and pointed at the load balancer |
 | Custom domain certificate and domains | One certificate for every entry of `domains`, attached to the TLS listener beside the wildcard certificate, and one `ravion_domain` per entry pointed at the load balancer |
 | Security groups & host ingress rule | One group for the load balancer, one for the router, and (when `sandbox_host_security_group_id` is set) a task-only group admitted to TCP 20000-20999 on sandbox hosts |
-| Router IAM task & execution roles | Task role (`rvn-app-router-<name>`) scoped to `cloudwatch:PutMetricData` in `Ravion/AppRouter` (and verified via STS `GetCallerIdentity` at enrollment); execution role (`rvn-app-router-exec-<name>`) for CloudWatch Logs and private ECR pulls |
+| Router IAM task & execution roles | Task role (`rvn-app-router-task-<name>`) scoped to `cloudwatch:PutMetricData` in `Ravion/AppRouter` (and verified via STS `GetCallerIdentity` at enrollment); execution role (`rvn-app-router-exec-<name>`) for CloudWatch Logs and private ECR pulls |
 | Secrets role | Always created, named `rvn-ci-app-secrets-<module instance id>` under `/rvn-ci/`. Only the execution environment's sandbox hosts (`rvn-sandbox-host-<execution environment id>`) may assume it |
 
-The module creates no sandbox pool, hosts or hosts' security group: those belong to the execution environment. Router container image updates roll out through Terraform using zero-downtime ECS deployments.
+The module creates no sandbox pool, hosts or hosts' security group: those belong to the execution environment. A new router release is rolled out by Ravion, which starts a new ECS deployment: new tasks are healthy before the old ones drain, for 100 seconds.
 
 ## Usage
 
@@ -54,7 +55,7 @@ module "app_cluster" {
 
 ## Starting and stopping the router
 
-Use the Apps tab or `ravion app stop-router <moduleInstanceId>` to suspend automatic scaling and reduce the ECS service to zero tasks. Apps become unreachable, but their sandboxes keep running until they go idle. The load balancer remains provisioned and billable. Use `ravion app start-router <moduleInstanceId>` to restore the configured minimum and resume scaling. Terraform manages the scaling limits, not the runtime suspension or desired count.
+Use the Apps tab or `ravion app stop-router <moduleInstanceId>` to reduce the ECS service to zero tasks. Apps become unreachable, but their sandboxes keep running until they go idle. The load balancer remains provisioned and billable. Use `ravion app start-router <moduleInstanceId>` to bring back the configured minimum. Terraform manages the scaling limits, not the desired count.
 
 ## Security groups
 
@@ -85,9 +86,10 @@ Because the IP target groups disable `preserve_client_ip` and enable HAProxy PRO
 | execution_environment_id | The Ravion execution environment whose sandbox pool runs the apps | `string` | n/a | yes |
 | vpc_id | VPC of the load balancer and the router | `string` | n/a | yes |
 | public_subnet_ids | Public subnets for the load balancer | `list(string)` | n/a | yes |
-| router_subnet_ids | Private subnets for the ECS Fargate router service | `list(string)` | n/a | yes |
+| router_subnet_ids | Subnets for the ECS Fargate router service: private ones with a NAT gateway, or public ones with `router_public_ip_enabled` | `list(string)` | n/a | yes |
 | sandbox_host_security_group_id | Execution environment sandbox host security group ID; when set, Terraform manages the TCP 20000-20999 ingress rule from the router SG | `string` | `null` | no |
-| router_image | Container image URI for the ECS Fargate router tasks | `string` | `"public.ecr.aws/ravion/app-router:latest"` | no |
+| router_public_ip_enabled | Give each router task a public IP address, for a router in public subnets | `bool` | `false` | no |
+| router_image | Container image URI for the ECS Fargate router tasks | `string` | `"public.ecr.aws/a8z1i1r2/app-router:latest"` | no |
 | router_cpu | Fargate CPU units per router task (256, 512, 1024, 2048, 4096) | `number` | `256` | no |
 | router_memory | Fargate memory in MiB per router task | `number` | `512` | no |
 | router_architecture | Fargate CPU architecture (`ARM64` or `X86_64`) | `string` | `"ARM64"` | no |

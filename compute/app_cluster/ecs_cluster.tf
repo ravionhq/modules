@@ -7,7 +7,7 @@ resource "aws_ecs_cluster" "router" {
 
   setting {
     name  = "containerInsights"
-    value = "enabled"
+    value = "disabled"
   }
 
   tags = merge(local.tags, {

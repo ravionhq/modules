@@ -22,7 +22,7 @@ output "tls_listener_arn" {
 }
 
 output "router_subnet_ids" {
-  description = "The private subnets the ECS Fargate router service runs in."
+  description = "The subnets the ECS Fargate router service runs in."
   value       = var.router_subnet_ids
 }
 

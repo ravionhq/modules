@@ -33,6 +33,10 @@ resource "aws_iam_role" "router" {
   })
 
   tags = local.tags
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # PutMetricData has no resource-level permissions: the namespace condition is

@@ -12,10 +12,6 @@ resource "aws_appautoscaling_target" "router" {
   tags = merge(local.tags, {
     (local.router_tag_key) = var.module_instance_id
   })
-
-  lifecycle {
-    ignore_changes = [suspended_state]
-  }
 }
 
 resource "aws_appautoscaling_policy" "router_cpu" {

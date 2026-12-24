@@ -44,7 +44,7 @@ mock_provider "aws" {
   override_resource {
     target = aws_iam_role.router
     values = {
-      arn = "arn:aws:iam::123456789012:role/rvn-app-router-apps"
+      arn = "arn:aws:iam::123456789012:role/rvn-app-router-task-apps"
     }
   }
 

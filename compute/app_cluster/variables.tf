@@ -132,12 +132,19 @@ variable "public_subnet_ids" {
 
 variable "router_subnet_ids" {
   type        = list(string)
-  description = "Private subnets the ECS Fargate router service runs in. Use private subnets with a NAT gateway across at least two Availability Zones covered by public_subnet_ids."
+  description = "Subnets the ECS Fargate router service runs in, across at least two Availability Zones covered by public_subnet_ids. The tasks need a way out to the internet: private subnets with a NAT gateway, or public subnets with router_public_ip_enabled."
 
   validation {
     condition     = length(var.router_subnet_ids) >= 1 && alltrue([for subnet in var.router_subnet_ids : can(regex("^subnet-", subnet))])
     error_message = "The router_subnet_ids must hold at least one subnet ID starting with 'subnet-'."
   }
+}
+
+variable "router_public_ip_enabled" {
+  type        = bool
+  description = "Give each router task a public IP address. Needed when router_subnet_ids are public subnets, as in a VPC without a NAT gateway. Only the load balancer can reach the tasks either way."
+  default     = false
+  nullable    = false
 }
 
 variable "sandbox_host_security_group_id" {
@@ -180,7 +187,7 @@ variable "ssl_policy" {
 variable "router_image" {
   type        = string
   description = "Container image URI for the App Cluster router running on ECS Fargate."
-  default     = "public.ecr.aws/ravion/app-router:latest"
+  default     = "public.ecr.aws/a8z1i1r2/app-router:latest"
 
   validation {
     condition     = length(trimspace(var.router_image)) > 0

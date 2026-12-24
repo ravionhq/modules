@@ -22,13 +22,15 @@ resource "aws_ecs_task_definition" "router" {
       image                  = var.router_image
       essential              = true
       readonlyRootFilesystem = !var.ecs_exec_enabled
-      stopTimeout            = 60
+      # The longest Fargate allows. The router drains for 100 s once told to stop,
+      # and then gives its last requests 10 s.
+      stopTimeout = 120
       command = [
         "--listen", ":${local.router_ports.traffic}",
         "--listen-redirect", ":${local.router_ports.redirect}",
         "--listen-health", ":${local.router_ports.health}",
         "--proxy-protocol",
-        "--drain-delay", "25s",
+        "--drain-delay", "100s",
       ]
       environment = [
         {
@@ -87,6 +89,8 @@ resource "aws_ecs_service" "router" {
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   propagate_tags                     = "SERVICE"
+  # The listeners send traffic to the service once this returns.
+  wait_for_steady_state = true
 
   deployment_circuit_breaker {
     enable   = true
@@ -105,7 +109,7 @@ resource "aws_ecs_service" "router" {
   network_configuration {
     subnets          = var.router_subnet_ids
     security_groups  = concat([aws_security_group.router.id], aws_security_group.router_tasks[*].id)
-    assign_public_ip = false
+    assign_public_ip = var.router_public_ip_enabled
   }
 
   load_balancer {
@@ -131,8 +135,7 @@ resource "aws_ecs_service" "router" {
 
   depends_on = [
     aws_ecs_cluster_capacity_providers.router,
-    aws_lb_listener.tls,
-    aws_lb_listener.http,
+    aws_lb_listener.router_attachment,
     aws_vpc_security_group_ingress_rule.sandbox_hosts_from_router,
   ]
 }

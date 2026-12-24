@@ -17,8 +17,9 @@ locals {
   router_name = "${var.name}-router"
 
   # ECS task role the router tasks assume to publish CloudWatch metrics and
-  # prove their identity to Ravion via STS GetCallerIdentity.
-  router_role_name           = "rvn-app-router-${var.name}"
+  # prove their identity to Ravion via STS GetCallerIdentity. An EC2 router runs
+  # as rvn-app-router-<name>, which it needs until the tasks have taken over.
+  router_role_name           = "rvn-app-router-task-${var.name}"
   router_execution_role_name = "rvn-app-router-exec-${var.name}"
 
   # Tag marking the cluster's router resources.

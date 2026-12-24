@@ -95,7 +95,7 @@ module:
       immutable: true
       label: VPC network
       type: $ref:rvn-aws-network
-      description: The load balancer runs in its public subnets, and the router in its private subnets, which need a NAT gateway.
+      description: The load balancer runs in its public subnets, and the router in its private subnets, which need a NAT gateway unless the router gets public IPs.
       mapped_inputs:
         - id: section_aws
           label: AWS account & region
@@ -254,12 +254,17 @@ module:
       type: boolean
       description: Keeps 1 on-demand task as a base and places additional tasks on Fargate Spot.
       default: false
+    - id: router_public_ip_enabled
+      label: Public IPs for router tasks
+      type: boolean
+      description: Turn on when the router's subnets are public, as in a network without a NAT gateway. Only the load balancer can reach the tasks either way.
+      default: false
     - id: router_image
       label: Router container image
       type: string
       description: Container image URI for the ECS Fargate router tasks.
       required: true
-      default: public.ecr.aws/ravion/app-router:latest
+      default: public.ecr.aws/a8z1i1r2/app-router:latest
       collapsible: true
     - id: section_app_defaults
       label: App defaults
@@ -352,6 +357,7 @@ module:
         router_max_tasks: << module.input.router_max_tasks >>
         router_memory: << module.input.router_memory >>
         router_min_tasks: << module.input.router_min_tasks >>
+        router_public_ip_enabled: << module.input.router_public_ip_enabled || false >>
         router_subnet_ids: << module.input.private_subnet_ids >>
         router_use_spot: << module.input.router_use_spot || false >>
         tags:
@@ -777,19 +783,6 @@ module:
           dimensions:
             ClusterName: << module.output.router_ecs_cluster_name >>
             ServiceName: << module.output.router_ecs_service_name >>
-      - id: router_ecs_running_tasks
-        name: Running router tasks
-        type: line
-        source:
-          type: cloudwatch
-          aws_account_id: << module.input.aws_account_id >>
-          region: << module.output.region >>
-          namespace: ECS/ContainerInsights
-          name: RunningTaskCount
-          statistic: Average
-          dimensions:
-            ClusterName: << module.output.router_ecs_cluster_name >>
-            ServiceName: << module.output.router_ecs_service_name >>
       - id: hosts_running
         name: Running host minutes
         type: line
@@ -867,7 +860,7 @@ module:
 
     ## Placement and security
 
-    The load balancer is internet-facing in the network's public subnets. Restrict who can open the apps with Allowed source CIDRs. The router runs in the private subnets and needs a NAT gateway for outbound traffic.
+    The load balancer is internet-facing in the network's public subnets. Restrict who can open the apps with Allowed source CIDRs. The router runs in the private subnets and needs a way out to the internet: a NAT gateway, or **Public IPs for router tasks** when the subnets are public.
 
     | Security group | Inbound | Outbound |
     | --- | --- | --- |
@@ -880,7 +873,11 @@ module:
 
     ## Starting and stopping the router
 
-    **Stop router** on the Apps tab suspends auto scaling and reduces the ECS service to zero tasks. Apps become unreachable but keep running until they go idle. The load balancer remains provisioned and billable. **Start router** restores the configured minimum task count and resumes auto scaling. These controls require the updated AWS deployment role.
+    **Stop router** on the Apps tab reduces the ECS service to zero tasks. Apps become unreachable but keep running until they go idle. The load balancer remains provisioned and billable. **Start router** brings back the configured minimum task count.
+
+    ## Router releases
+
+    Ravion redeploys the router service when it publishes a new router release: new tasks start and pass their health checks before the old ones stop. A task told to stop goes on serving for 100 seconds, so requests under way finish; a WebSocket still open after that is closed.
 
     ## Destroying the cluster
 
@@ -891,7 +888,7 @@ module:
     The Metrics tab reads CloudWatch in your account:
 
     - Router, published every minute: requests, responses by status class, latency average and maximum, requests and 5xx responses per hostname, requests for unknown hostnames, app wakes, wake failures and wake duration, requests held during a wake, open WebSockets, routes, whether the router is connected to Ravion, and router memory.
-    - ECS Fargate service: CPU utilization, memory utilization, and running task count.
+    - ECS Fargate service: CPU utilization and memory utilization.
     - Load balancer: healthy and unhealthy routers, new and active connections, data processed, peak throughput, capacity units, client TLS errors, connections the allowed CIDRs block, and resets by side.
     - Sandbox pool: host minutes running and busy on the execution environment's pool, from the minute each running host reports. They cover the whole pool, hosts running other sandboxes than the apps included.
 
@@ -911,8 +908,9 @@ module:
     | Maximum router tasks | Yes | 1 | Upper limit for automatic scaling, at least the minimum |
     | Router CPU units | Yes | 256 | Fargate CPU per router task |
     | Router memory (MiB) | Yes | 512 | Fargate memory per router task |
+    | Public IPs for router tasks | No | false | For a router in public subnets, as in a network without a NAT gateway |
     | Use Fargate Spot for extra router tasks | No | false | Keeps 1 on-demand base task and runs additional tasks on Fargate Spot |
-    | Router container image | Yes | public.ecr.aws/ravion/app-router:latest | Container image URI for the router tasks |
+    | Router container image | Yes | public.ecr.aws/a8z1i1r2/app-router:latest | Container image URI for the router tasks |
     | vCPUs, memory, disk | Yes | 2, 4 GiB, 20 GiB | App defaults |
     | Idle timeout | Yes | 15 minutes | App default; 0 never pauses |
     | Max vCPUs, memory, disk per app | Yes | 8, 16 GiB, 100 GiB | App limits |
@@ -927,7 +925,7 @@ module:
 
     - TLS ends at the load balancer with certificates Ravion issues and renews. The router receives plain HTTP/1.1 wrapped in HAProxy PROXY protocol v2, and WebSocket upgrades pass through.
     - Port 80 reaches the router, which redirects to HTTPS. A Network Load Balancer cannot redirect by itself.
-    - Terraform manages the ECS Fargate router service (ARM64 Graviton by default) and rolls out image updates with automatic circuit-breaker rollback. For high availability, run at least two tasks across multiple Availability Zones.
+    - Terraform manages the ECS Fargate router service (ARM64 Graviton by default) and ECS rolls back a deployment whose tasks do not become healthy. For high availability, run at least two tasks across multiple Availability Zones.
     - Router tasks authenticate to Ravion with their ECS task IAM role via SigV4-signed STS `GetCallerIdentity`, so auto-scaled tasks enroll automatically without static secrets or platform pre-registration.
     - The load balancer, the router and the hosts use IPv4.
     - The load balancer writes no access logs.
