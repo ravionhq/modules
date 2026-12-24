@@ -376,10 +376,12 @@ module:
       tlsListenerArn: << module.output.tls_listener_arn >>
       dnsName: << module.output.load_balancer_dns_name >>
       zoneId: << module.output.load_balancer_zone_id >>
+    # Named from the input, as locals.tf names them: the router's first tasks
+    # connect to Ravion while the apply waits for them, before there is any output.
     router:
-      roleArn: << module.output.router_role_arn >>
-      ecsClusterArn: << module.output.router_ecs_cluster_arn >>
-      ecsServiceName: << module.output.router_ecs_service_name >>
+      roleName: rvn-app-router-task-<< module.input.name >>
+      ecsClusterName: << module.input.name >>-router
+      ecsServiceName: << module.input.name >>-router
     defaults:
       cpu: << module.input.app_cpu >>
       memoryMib: << module.input.app_memory * 1024 >>

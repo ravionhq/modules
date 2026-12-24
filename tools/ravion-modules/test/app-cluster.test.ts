@@ -117,17 +117,24 @@ describe("rvn-aws-app-cluster module definition", () => {
     ]);
     assert.deepEqual(Object.keys(record(apps.loadBalancer)).sort(), ["dnsName", "tlsListenerArn", "zoneId"]);
     assert.deepEqual(Object.keys(record(apps.router)).sort(), [
-      "ecsClusterArn",
+      "ecsClusterName",
       "ecsServiceName",
-      "roleArn",
+      "roleName",
     ]);
     assert.deepEqual(Object.keys(record(apps.defaults)).sort(), ["cpu", "diskGib", "idleTimeoutSeconds", "memoryMib"]);
     assert.deepEqual(Object.keys(record(apps.limits)).sort(), ["cpu", "diskGib", "idleTimeoutSeconds", "memoryMib", "retentionSeconds"]);
 
     // An unquoted YAML value stops at " #", and a template that is not the
-    // whole value is a string, not the number or list the field takes.
-    for (const template of templateLeaves(apps)) {
+    // whole value is a string, not the number or list the field takes. The
+    // router's fields are names, which are strings.
+    const { router, ...settings } = apps;
+    for (const template of templateLeaves(settings)) {
       assert.match(template, /^<< [^#]* >>$/s);
+    }
+    for (const template of templateLeaves(router)) {
+      assert.match(template, /^[a-z-]*<< [^#]* >>[a-z-]*$/);
+    }
+    for (const template of templateLeaves(apps)) {
       // Platform reads resolve the block from the module's own inputs and
       // outputs only.
       for (const namespace of template.matchAll(/\b([a-z_]+)\.(input|output)\b/g)) {
@@ -158,10 +165,28 @@ describe("rvn-aws-app-cluster module definition", () => {
       zoneId: "<< module.output.load_balancer_zone_id >>",
     });
     assert.deepEqual(record(apps.router), {
-      roleArn: "<< module.output.router_role_arn >>",
-      ecsClusterArn: "<< module.output.router_ecs_cluster_arn >>",
-      ecsServiceName: "<< module.output.router_ecs_service_name >>",
+      roleName: "rvn-app-router-task-<< module.input.name >>",
+      ecsClusterName: "<< module.input.name >>-router",
+      ecsServiceName: "<< module.input.name >>-router",
     });
+  });
+
+  // The first tasks connect to Ravion while the apply that creates them waits
+  // for them, and a stack has no outputs until its apply ends.
+  it("names the router as Terraform does, without reading an output", async () => {
+    const definition = await compileDefinitionFile(definitionPath);
+    const router = record(record(definition.module.apps).router);
+    const locals = (await terraformFiles()).get("locals.tf") ?? "";
+    const terraformName = (local: string) => {
+      const match = locals.match(new RegExp(`^  ${local} += "(.*)"$`, "m"));
+      assert.ok(match, `expected local ${local}`);
+      return match[1].replace("${var.name}", "<< module.input.name >>");
+    };
+
+    assert.equal(terraformVariables(definition.module).name, "<< module.input.name >>");
+    assert.equal(router.roleName, terraformName("router_role_name"));
+    assert.equal(router.ecsClusterName, terraformName("router_name"));
+    assert.equal(router.ecsServiceName, terraformName("router_name"));
   });
 
   it("converts the form's GiB, minutes and days to the MiB and seconds the platform reads", async () => {
