@@ -30,10 +30,6 @@ const ROUTER_METRIC_NAMES = [
   "Routes",
   "ControlPlaneConnected",
   "MemoryUsedMiB",
-  "RouterInstanceCPUUtilization",
-  "RouterInstanceMemoryUtilization",
-  "RouterInstanceNetworkInBytes",
-  "RouterInstanceNetworkOutBytes",
 ];
 
 function record(value: unknown): Record<string, unknown> {
@@ -121,20 +117,24 @@ describe("rvn-aws-app-cluster module definition", () => {
     ]);
     assert.deepEqual(Object.keys(record(apps.loadBalancer)).sort(), ["dnsName", "tlsListenerArn", "zoneId"]);
     assert.deepEqual(Object.keys(record(apps.router)).sort(), [
-      "instanceProfileName",
-      "instanceType",
-      "redirectTargetGroupArn",
-      "securityGroupId",
-      "subnetIds",
-      "trafficTargetGroupArn",
+      "ecsClusterName",
+      "ecsServiceName",
+      "roleName",
     ]);
     assert.deepEqual(Object.keys(record(apps.defaults)).sort(), ["cpu", "diskGib", "idleTimeoutSeconds", "memoryMib"]);
     assert.deepEqual(Object.keys(record(apps.limits)).sort(), ["cpu", "diskGib", "idleTimeoutSeconds", "memoryMib", "retentionSeconds"]);
 
     // An unquoted YAML value stops at " #", and a template that is not the
-    // whole value is a string, not the number or list the field takes.
-    for (const template of templateLeaves(apps)) {
+    // whole value is a string, not the number or list the field takes. The
+    // router's fields are names, which are strings.
+    const { router, ...settings } = apps;
+    for (const template of templateLeaves(settings)) {
       assert.match(template, /^<< [^#]* >>$/s);
+    }
+    for (const template of templateLeaves(router)) {
+      assert.match(template, /^[a-z-]*<< [^#]* >>[a-z-]*$/);
+    }
+    for (const template of templateLeaves(apps)) {
       // Platform reads resolve the block from the module's own inputs and
       // outputs only.
       for (const namespace of template.matchAll(/\b([a-z_]+)\.(input|output)\b/g)) {
@@ -165,13 +165,28 @@ describe("rvn-aws-app-cluster module definition", () => {
       zoneId: "<< module.output.load_balancer_zone_id >>",
     });
     assert.deepEqual(record(apps.router), {
-      instanceType: "<< module.input.router_instance_type >>",
-      subnetIds: "<< module.output.router_subnet_ids >>",
-      securityGroupId: "<< module.output.router_security_group_id >>",
-      instanceProfileName: "<< module.output.router_instance_profile_name >>",
-      trafficTargetGroupArn: "<< module.output.traffic_target_group_arn >>",
-      redirectTargetGroupArn: "<< module.output.redirect_target_group_arn >>",
+      roleName: "rvn-app-router-task-<< module.input.name >>",
+      ecsClusterName: "<< module.input.name >>-router",
+      ecsServiceName: "<< module.input.name >>-router",
     });
+  });
+
+  // The first tasks connect to Ravion while the apply that creates them waits
+  // for them, and a stack has no outputs until its apply ends.
+  it("names the router as Terraform does, without reading an output", async () => {
+    const definition = await compileDefinitionFile(definitionPath);
+    const router = record(record(definition.module.apps).router);
+    const locals = (await terraformFiles()).get("locals.tf") ?? "";
+    const terraformName = (local: string) => {
+      const match = locals.match(new RegExp(`^  ${local} += "(.*)"$`, "m"));
+      assert.ok(match, `expected local ${local}`);
+      return match[1].replace("${var.name}", "<< module.input.name >>");
+    };
+
+    assert.equal(terraformVariables(definition.module).name, "<< module.input.name >>");
+    assert.equal(router.roleName, terraformName("router_role_name"));
+    assert.equal(router.ecsClusterName, terraformName("router_name"));
+    assert.equal(router.ecsServiceName, terraformName("router_name"));
   });
 
   it("converts the form's GiB, minutes and days to the MiB and seconds the platform reads", async () => {
@@ -213,7 +228,15 @@ describe("rvn-aws-app-cluster module definition", () => {
         ["retention_days", "number", 7],
       ],
     );
-    assert.equal(findInput(inputs, "router_instance_type").default, "t3.micro");
+    const variables = terraformVariables(definition.module);
+    for (const id of ["router_min_tasks", "router_max_tasks"]) {
+      const input = findInput(inputs, id);
+      assert.equal(input.default, 1);
+      assert.equal(input.min, 1);
+      assert.equal(variables[id], `<< module.input.${id} >>`);
+    }
+    assert.equal(findInput(inputs, "router_cpu").default, 256);
+    assert.equal(findInput(inputs, "router_memory").default, 512);
   });
 
   it("reads only inputs it declares", async () => {
@@ -329,11 +352,10 @@ describe("rvn-aws-app-cluster module definition", () => {
     assert.equal(files.has("sandbox_pool.tf"), false);
     assert.equal(terraform.includes("ravion_sandbox_pool"), false);
     assert.equal(terraform.includes('resource "aws_security_group" "sandbox_hosts"'), false);
-    // The router's way in to the hosts is a rule Ravion adds to the execution
-    // environment's security group while the router runs; the stack adds
-    // ingress rules to its own groups only.
+    // The router's ingress rules stay tightly scoped to the load balancer,
+    // router, and optional sandbox-host admission rule.
     for (const match of terraform.matchAll(/resource "aws_vpc_security_group_ingress_rule" "([a-z_]+)"/g)) {
-      assert.ok(["load_balancer", "router"].includes(match[1]), `unexpected ingress rule ${match[1]}`);
+      assert.ok(["load_balancer", "router", "sandbox_hosts_from_router"].includes(match[1]), `unexpected ingress rule ${match[1]}`);
     }
     for (const name of ["host_subnet_id", "host_instance_types", "host_capacity_types", "host_reserve_policy", "max_hosts"]) {
       assert.equal(terraform.includes(`variable "${name}"`), false, `unexpected variable ${name}`);
@@ -402,18 +424,21 @@ describe("rvn-aws-app-cluster module definition", () => {
     assert.deepEqual([...ravionTypes].sort(), ["ravion_aws_acm_certificate", "ravion_domain"]);
   });
 
-  it("leaves the router instance to Ravion: no launch template, Auto Scaling group, instance or image to choose", async () => {
+  it("runs the router on ECS Fargate with no EC2 launch template, Auto Scaling group, instance or AMI", async () => {
     const definition = await compileDefinitionFile(definitionPath);
     const files = [...(await terraformFiles()).values()].join("\n");
 
     for (const resource of ['resource "aws_launch_template"', 'resource "aws_autoscaling_group"', 'resource "aws_instance"', 'data "aws_ami"']) {
       assert.equal(files.includes(resource), false, `unexpected ${resource}`);
     }
+    for (const resource of ['resource "aws_ecs_cluster" "router"', 'resource "aws_ecs_task_definition" "router"', 'resource "aws_ecs_service" "router"', 'resource "aws_appautoscaling_target" "router"']) {
+      assert.equal(files.includes(resource), true, `expected ${resource}`);
+    }
     for (const variable of ["image_id", "image_owner", "image_name_pattern", "router_enabled", "instance_type", "sandbox_host_security_groups"]) {
       assert.equal(files.includes(`variable "${variable}"`), false, `unexpected variable ${variable}`);
     }
     const inputIds = new Set(records(definition.module.inputs).map((input) => input.id));
-    for (const id of ["image_id", "image_owner", "router_enabled", "ssm_enabled", "sandbox_host_security_group_ids", "private_subnet_placement_enabled"]) {
+    for (const id of ["image_id", "image_owner", "router_enabled", "ssm_enabled", "router_instance_type", "sandbox_host_security_group_ids", "private_subnet_placement_enabled"]) {
       assert.equal(inputIds.has(id), false, `unexpected input ${id}`);
     }
   });
@@ -444,13 +469,6 @@ describe("rvn-aws-app-cluster module definition", () => {
         // A 0/1 gauge: the minimum shows a disconnection anywhere in the period.
         ["control_plane_connected", "ControlPlaneConnected", "Minimum", undefined],
         ["router_memory", "MemoryUsedMiB", "Maximum", undefined],
-        // The instance the router runs on. While Ravion replaces it, two
-        // instances publish under one Router: the maximum shows the busier
-        // one's share, and the sums add both instances' bytes.
-        ["router_instance_cpu", "RouterInstanceCPUUtilization", "Maximum", undefined],
-        ["router_instance_memory", "RouterInstanceMemoryUtilization", "Maximum", undefined],
-        ["router_instance_network_in", "RouterInstanceNetworkInBytes", "Sum", undefined],
-        ["router_instance_network_out", "RouterInstanceNetworkOutBytes", "Sum", undefined],
       ],
     );
     for (const chart of metrics) {
