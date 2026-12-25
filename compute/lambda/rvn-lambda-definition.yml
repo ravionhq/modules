@@ -109,24 +109,44 @@ module:
           value: python3.11
         - label: Ruby 4.0
           value: ruby4.0
+          show_when:
+            lambda_type: regional
         - label: Ruby 3.4
           value: ruby3.4
+          show_when:
+            lambda_type: regional
         - label: Ruby 3.3
           value: ruby3.3
+          show_when:
+            lambda_type: regional
         - label: Java 25
           value: java25
+          show_when:
+            lambda_type: regional
         - label: Java 21
           value: java21
+          show_when:
+            lambda_type: regional
         - label: Java 17 (AL2023)
           value: java17.al2023
+          show_when:
+            lambda_type: regional
         - label: Java 17
           value: java17
+          show_when:
+            lambda_type: regional
         - label: .NET 10
           value: dotnet10
+          show_when:
+            lambda_type: regional
         - label: .NET 8
           value: dotnet8
+          show_when:
+            lambda_type: regional
         - label: Go provided AL2023
           value: provided.al2023
+          show_when:
+            lambda_type: regional
     - id: handler
       label: Handler
       type: string

@@ -114,7 +114,7 @@ While a metrics destination other than CloudWatch is on, KEDA's operator also se
 
 The chart templates its CRDs, so Helm manages them during upgrades. Remove dependent ScaledObjects and TriggerAuthentications before uninstalling KEDA, and check CRD retention and migration requirements for each version. Do not turn the add-on off while applications depend on it. Only one provider can serve the cluster's `external.metrics.k8s.io` API; check for an existing external-metrics adapter before installing. Control-plane access to KEDA's metrics API and admission webhook must be allowed.
 
-KEDA 2.20's [published test matrix](https://keda.sh/docs/2.20/operate/cluster/) covers Kubernetes 1.33–1.35. Compatibility with Kubernetes 1.36 must be verified in staging; this change does not downgrade a cluster or claim that newer Kubernetes versions have been tested. The configurable chart pin allows a separately verified upgrade.
+Check the pinned KEDA release's [published compatibility matrix](https://keda.sh/docs/) against your cluster's Kubernetes version before enabling or upgrading, and verify newer Kubernetes versions in staging before production adoption. The configurable chart pin allows a separately verified upgrade.
 
 ## Certificates with cert-manager
 
