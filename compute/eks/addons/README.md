@@ -105,7 +105,7 @@ Set `keda_enabled = true` to install KEDA through this add-ons module. KEDA scal
 |---|---|---|---|
 | `keda_enabled` | `bool` | `false` | Install KEDA |
 | `keda_namespace` | `string` | `"keda"` | Controller namespace |
-| `keda_chart_version` | `string` | `"2.20.2"` | Pinned official chart version |
+| `keda_chart_version` | `string` | `"2.21.2"` | Pinned official chart version |
 | `keda_helm_values` | `list(string)` | `[]` | Advanced values overrides, without credentials |
 
 Outputs are `keda_enabled`, `keda_namespace` and `keda_chart_version`; the last two are null when disabled. Install the add-ons before deploying a workload's `ScaledObject`. Configure scaler authentication separately with narrowly scoped access and Secret references; installation grants no AWS data-source permissions. Do not copy credentials into Helm values or trigger metadata.
@@ -124,7 +124,7 @@ Set `cert_manager_enabled = true` to install [cert-manager](https://cert-manager
 |---|---|---|---|
 | `cert_manager_enabled` | `bool` | `false` | Install cert-manager |
 | `cert_manager_namespace` | `string` | `"cert-manager"` | Controller namespace |
-| `cert_manager_chart_version` | `string` | `"v1.21.2"` | Pinned official chart version |
+| `cert_manager_chart_version` | `string` | `"v1.22.0"` | Pinned official chart version |
 | `cert_manager_helm_values` | `list(string)` | `[]` | Advanced values overrides, such as webhook replicas, without credentials |
 
 Outputs are `cert_manager_enabled`, `cert_manager_namespace` and `cert_manager_chart_version`; the last two are null when disabled. Install the add-ons before applying Issuers or Certificates.
@@ -788,12 +788,12 @@ failed during initialization have no provider resources to migrate.
 | karpenter_enabled | Install Karpenter end to end. | `bool` | `true` | no |
 | ravion_runner_role_arn | IAM role assumed by `aws eks get-token` for Kubernetes API authentication. | `string` | `null` | no |
 | aws_load_balancer_controller_enabled | Install the AWS Load Balancer Controller without any shared load balancer (it installs automatically with one). | `bool` | `false` | no |
-| aws_load_balancer_controller_chart_version | aws-load-balancer-controller chart version. CRDs are upgraded from the same version and retained on uninstall. | `string` | `"3.5.0"` | no |
+| aws_load_balancer_controller_chart_version | aws-load-balancer-controller chart version. CRDs are upgraded from the same version and retained on uninstall. | `string` | `"3.8.0"` | no |
 | aws_load_balancer_controller_namespace / aws_load_balancer_controller_service_account | Must match the Pod Identity association from `compute/eks`. | `string` | `"kube-system"` / `"aws-load-balancer-controller"` | no |
 | aws_load_balancer_controller_helm_values | Extra YAML docs merged into the chart values. | `list(string)` | `[]` | no |
 | karpenter_controller_namespace | Namespace for the controller and its Pod Identity association. | `string` | `"kube-system"` | no |
 | karpenter_controller_service_account | Service account for the controller and its Pod Identity association. | `string` | `"karpenter"` | no |
-| karpenter_chart_version | Karpenter (and karpenter-crd) chart version. | `string` | `"1.14.1"` | no |
+| karpenter_chart_version | Karpenter (and karpenter-crd) chart version. | `string` | `"1.16.0"` | no |
 | karpenter_node_role_additional_managed_policy_arns | Extra managed policies on the Karpenter node role. | `list(string)` | `[]` | no |
 | karpenter_interruption_queue_name | Override interruption queue name (`karpenter-<cluster>` when null). | `string` | `null` | no |
 | karpenter_interruption_queue_message_retention_seconds | Interruption queue retention. | `number` | `300` | no |
@@ -808,7 +808,7 @@ failed during initialization have no provider resources to migrate.
 | karpenter_default_node_pool | Default NodePool settings (capacity types, categories, arch, CPU limit, expiry, consolidation, smallest instance memory in MiB: 8192 by default, 0 for no floor). | `object` | `{}` | no |
 | karpenter_spot_warm_min_instances | Minimum warm Spot instances in a static NodePool; zero removes it. | `number` | `0` | no |
 | eso_enabled | Install the External Secrets Operator, its Pod Identity role, and the Ravion ClusterSecretStores. | `bool` | `true` | no |
-| eso_chart_version | external-secrets chart version. | `string` | `"2.11.0"` | no |
+| eso_chart_version | external-secrets chart version. | `string` | `"2.15.0"` | no |
 | eso_namespace | Namespace the operator is installed into (created if missing). | `string` | `"external-secrets"` | no |
 | eso_service_account | Controller service account; must match the Pod Identity association. | `string` | `"external-secrets"` | no |
 | eso_secret_and_parameter_arns | Secrets Manager / SSM ARNs (wildcards allowed) the operator may read. Empty means account- and region-wide read. | `list(string)` | `[]` | no |

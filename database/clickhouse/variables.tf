@@ -103,7 +103,7 @@ variable "operator_resources" {
 variable "clickhouse_image" {
   type        = string
   description = "ClickHouse server image, including its tag. Pin an LTS release."
-  default     = "clickhouse/clickhouse-server:26.8.36.3"
+  default     = "clickhouse/clickhouse-server:26.8.76.5"
   nullable    = false
 
   validation {
@@ -198,7 +198,7 @@ variable "clickhouse_settings" {
 variable "keeper_image" {
   type        = string
   description = "ClickHouse Keeper image, including its tag. Keep it on the same release as clickhouse_image."
-  default     = "clickhouse/clickhouse-keeper:26.8.36.3"
+  default     = "clickhouse/clickhouse-keeper:26.8.76.5"
   nullable    = false
 
   validation {

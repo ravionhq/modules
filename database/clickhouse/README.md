@@ -277,7 +277,7 @@ its backups are kept unless `s3_force_destroy` is set. Credential secrets stay r
 | operator_chart_version | Version of the Altinity clickhouse-operator Helm chart. The operator image follows the chart's appVersion. | `string` | `"0.27.4"` | no |
 | operator_crds_management_enabled | Install and upgrade the operator's cluster-scoped CRDs on every apply. With several installations on one cluster, keep this on for exactly one of them (the one with the newest operator) so an older operator never downgrades the shared CRDs. | `bool` | `true` | no |
 | operator_resources | Requests and limits for the operator container. | `object({ cpu_request = optional(string, "100m") memory_request = optional(string, "128Mi") memory_limit = optional(string, "512Mi") })` | `{}` | no |
-| clickhouse_image | ClickHouse server image, including its tag. Pin an LTS release. | `string` | `"clickhouse/clickhouse-server:26.8.36.3"` | no |
+| clickhouse_image | ClickHouse server image, including its tag. Pin an LTS release. | `string` | `"clickhouse/clickhouse-server:26.8.76.5"` | no |
 | shard_count | Number of shards. One shard scales vertically a long way; adding shards later means redistributing existing data, so start with 1 unless one server cannot hold the data. | `number` | `1` | no |
 | replica_count | Replicas per shard. 2 or more keeps the data available while a node or zone is down. Replicated tables need ClickHouse Keeper, which this module always runs. | `number` | `2` | no |
 | clickhouse_resources | Requests and limits for each ClickHouse server. ClickHouse caps its own memory at 90% of the container limit, so keep memory_limit set. | `object({ cpu_request = optional(string, "1") cpu_limit = optional(string) memory_request = optional(string, "4Gi") memory_limit = optional(string, "4Gi") })` | `{}` | no |
@@ -285,7 +285,7 @@ its backups are kept unless `s3_force_destroy` is set. Credential secrets stay r
 | storage_class_name | StorageClass for ClickHouse and Keeper volumes. It must allow volume expansion for size increases to apply. | `string` | `"gp3"` | no |
 | volume_reclaim_policy | What happens to the data volumes when the installation is deleted: Retain keeps them, Delete removes them. | `string` | `"Retain"` | no |
 | clickhouse_settings | Extra server settings, keyed by path as the operator expects (for example `max_concurrent_queries` or `logger/level`). | `map(string)` | `{}` | no |
-| keeper_image | ClickHouse Keeper image, including its tag. Keep it on the same release as clickhouse_image. | `string` | `"clickhouse/clickhouse-keeper:26.8.36.3"` | no |
+| keeper_image | ClickHouse Keeper image, including its tag. Keep it on the same release as clickhouse_image. | `string` | `"clickhouse/clickhouse-keeper:26.8.76.5"` | no |
 | keeper_replica_count | Keeper nodes. 3 tolerates losing one; 1 has no redundancy and suits development only. | `number` | `3` | no |
 | keeper_resources | Requests and limits for each Keeper node. | `object({ cpu_request = optional(string, "250m") cpu_limit = optional(string) memory_request = optional(string, "512Mi") memory_limit = optional(string, "1Gi") })` | `{}` | no |
 | keeper_volume_size | Size of each Keeper node's volume (logs and snapshots). | `string` | `"10Gi"` | no |

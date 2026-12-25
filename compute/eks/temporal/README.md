@@ -129,9 +129,9 @@ The Web UI is a ClusterIP Service. Expose it through an Ingress (`web_ingress_en
 | name | Helm release name. Every Kubernetes object the release creates is prefixed with it, such as &lt;name&gt;-frontend. | `string` | `"temporal"` | no |
 | namespace | Kubernetes namespace for Temporal. A namespace of its own keeps the network policies and the CA secret away from other workloads. | `string` | `"temporal"` | no |
 | namespace_creation_enabled | Create the Kubernetes namespace. Turn off when it is managed elsewhere. | `bool` | `true` | no |
-| chart_version | Version of the temporalio/helm-charts `temporal` chart. Chart 1.8.0 or newer is required for the TLS settings this module writes. | `string` | `"1.8.0"` | no |
-| server_image | Temporal server image, as repository:tag. The admin tools image (schema and namespace jobs) uses admin_tools_image. | `string` | `"temporalio/server:1.32.2"` | no |
-| admin_tools_image | Temporal admin tools image, as repository:tag. Keep it on the same Temporal version as server_image: it runs the schema migrations. | `string` | `"temporalio/admin-tools:1.32.2"` | no |
+| chart_version | Version of the temporalio/helm-charts `temporal` chart. Chart 1.8.0 or newer is required for the TLS settings this module writes. | `string` | `"1.10.0"` | no |
+| server_image | Temporal server image, as repository:tag. The admin tools image (schema and namespace jobs) uses admin_tools_image. | `string` | `"temporalio/server:1.33.0"` | no |
+| admin_tools_image | Temporal admin tools image, as repository:tag. Keep it on the same Temporal version as server_image: it runs the schema migrations. | `string` | `"temporalio/admin-tools:1.33.0"` | no |
 | web_image | Temporal Web UI image, as repository:tag. | `string` | `"temporalio/ui:2.56.1"` | no |
 | log_level | Temporal server log level. | `string` | `"info"` | no |
 | num_history_shards | Number of history shards. Fixed for the life of the cluster: it cannot be changed after the first install without a new database. Each shard costs a little memory and database load even when idle, and the shard count caps how far history can scale out. 512 suits most teams; choose 2048 or more for very high throughput. | `number` | `512` | no |
