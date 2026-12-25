@@ -66,11 +66,11 @@ run "cert_manager_installs_the_pinned_chart_with_retained_crds" {
   variables {
     cert_manager_enabled       = true
     cert_manager_namespace     = "cert-manager-test"
-    cert_manager_chart_version = "v1.21.2"
+    cert_manager_chart_version = "v1.22.0"
   }
 
   assert {
-    condition     = helm_release.cert_manager[0].name == "cert-manager" && helm_release.cert_manager[0].namespace == "cert-manager-test" && helm_release.cert_manager[0].repository == "https://charts.jetstack.io" && helm_release.cert_manager[0].chart == "cert-manager" && helm_release.cert_manager[0].version == "v1.21.2"
+    condition     = helm_release.cert_manager[0].name == "cert-manager" && helm_release.cert_manager[0].namespace == "cert-manager-test" && helm_release.cert_manager[0].repository == "https://charts.jetstack.io" && helm_release.cert_manager[0].chart == "cert-manager" && helm_release.cert_manager[0].version == "v1.22.0"
     error_message = "cert-manager must use the requested namespace and pinned official chart."
   }
   assert {
@@ -105,7 +105,7 @@ run "cert_manager_installs_the_pinned_chart_with_retained_crds" {
     error_message = "Every cert-manager component must tolerate a CriticalAddonsOnly system group when add-on placement is on."
   }
   assert {
-    condition     = output.cert_manager_enabled && output.cert_manager_namespace == "cert-manager-test" && output.cert_manager_chart_version == "v1.21.2"
+    condition     = output.cert_manager_enabled && output.cert_manager_namespace == "cert-manager-test" && output.cert_manager_chart_version == "v1.22.0"
     error_message = "Enabled cert-manager outputs must report the installed release."
   }
 }
