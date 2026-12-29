@@ -591,7 +591,7 @@ module:
 
     ## Access
 
-    Each IAM grant adds one member to one role on this bucket. Grants are additive: the module never removes grants that other modules or people made on the same bucket, and removing a grant here removes only that member from that role. Each role and member pair can be granted once.
+    Each IAM grant adds one member to one role on this bucket. Grants are additive: the module never removes grants that other modules or people made on the same bucket, and removing a grant here removes only that member from that role. Each role and member pair can be granted once, and members such as `user:Alice@example.com` and `user:alice@example.com` count as the same member.
 
     Avoid renaming a grant. A rename removes and adds the same grant in one deploy, which can leave it missing until the next deploy.
 
@@ -675,6 +675,8 @@ module:
     Requester pays bills requests and data transfer to the project that makes them, while this project still pays for storage. Every request must then name a project to bill, where the requester needs the Service Usage Consumer role. Requests without one fail, anonymous reads of a public bucket included, unless the requester can manage billing for this project.
 
     Force destroy deletes every object when the bucket is destroyed. It is off, so destroying a bucket that still holds objects fails and nothing is lost by accident.
+
+    A destroy removes the IAM grants before it deletes the bucket. When the bucket delete is then refused, because objects remain without Force destroy or the retention policy is locked, the bucket and its data stay but the module's grants are gone. A new deploy restores them.
 
     ## Configuration
 

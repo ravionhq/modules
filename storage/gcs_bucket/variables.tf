@@ -209,10 +209,23 @@ variable "iam_members" {
   }
 
   # Two grants of one pair would share a binding, and removing either would
-  # remove it.
+  # remove it. Like the provider's NormalizeIamPrincipalCasing, compare a
+  # member's value after its type without letter case, unless the provider's
+  # IamPrincipalIsCaseSensitive holds: allUsers, allAuthenticatedUsers,
+  # principal:, principalSet:, and principalHierarchy:.
   validation {
-    condition     = length(distinct([for grant in values(var.iam_members) : "${grant.role} ${grant.member}"])) == length(var.iam_members)
-    error_message = "Each role and member pair can only be granted once in iam_members."
+    condition = length(distinct([
+      for grant in values(var.iam_members) : [
+        grant.role,
+        (
+          strcontains(grant.member, "allUsers") || strcontains(grant.member, "allAuthenticatedUsers") ||
+          can(regex("^(?:(?:deleted|iamMember):)?(?:principal|principalSet|principalHierarchy):", grant.member))
+          ? grant.member
+          : try("${regex("^(?:(?:deleted|iamMember):[^:]*:|[^:]*:)", grant.member)}${lower(trimprefix(grant.member, regex("^(?:(?:deleted|iamMember):[^:]*:|[^:]*:)", grant.member)))}", grant.member)
+        )
+      ]
+    ])) == length(var.iam_members)
+    error_message = "Each role and member pair can only be granted once in iam_members. Members are compared without letter case, except allUsers, allAuthenticatedUsers, and principal:, principalSet:, and principalHierarchy: members."
   }
 
   validation {

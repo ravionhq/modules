@@ -12,7 +12,7 @@ This is the Google Cloud counterpart of `storage/s3` and backs the
 
 ```hcl
 module "uploads" {
-  source = "git::https://github.com/ravionhq/modules.git//storage/gcs_bucket?ref=v1.0.0"
+  source = "git::https://github.com/ravionhq/modules.git//storage/gcs_bucket?ref=rvn-gcp-bucket@0.1.0"
 
   project_id = "acme-data-123"
   region     = "us-central1"
@@ -80,7 +80,10 @@ Storage would refuse at apply or would accept without effect:
   `matches_prefix`, and `matches_suffix`; rules with no condition;
   `SetStorageClass` to `STANDARD`, which Cloud Storage never transitions to.
 - `allUsers` and `allAuthenticatedUsers` grants while public access prevention
-  is `enforced`, and the same role and member granted twice.
+  is `enforced`, and the same role and member granted twice. Like the provider,
+  this compares members without letter case, except `allUsers`,
+  `allAuthenticatedUsers`, and `principal:`, `principalSet:`, and
+  `principalHierarchy:` members.
 - A Cloud KMS key in a location other than the bucket's (`europe` for `EU`).
 - A lock without a retention period.
 
@@ -115,6 +118,14 @@ objects and the bucket with `gcloud storage rm --recursive gs://<bucket>`, and
 then destroy the module; the refresh finds the bucket gone.
 
 Retention policies and object versioning can be combined.
+
+## A refused destroy removes the grants
+
+A destroy deletes the `iam_members` grants before the bucket, so when Cloud
+Storage then refuses to delete the bucket, because it still holds objects
+without `force_destroy_enabled` or its retention policy is locked, the bucket
+and its data stay but the module's grants are gone. The next apply restores
+them.
 
 ## Lifecycle rules
 

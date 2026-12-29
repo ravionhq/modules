@@ -707,6 +707,37 @@ run "rejects_the_same_grant_twice" {
   expect_failures = [var.iam_members]
 }
 
+# The provider compares most members without letter case, so these are one binding.
+run "rejects_the_same_grant_in_another_letter_case" {
+  command = plan
+
+  variables {
+    iam_members = {
+      alice       = { role = "roles/storage.objectViewer", member = "user:Alice@example.com" }
+      alice-lower = { role = "roles/storage.objectViewer", member = "user:alice@example.com" }
+    }
+  }
+
+  expect_failures = [var.iam_members]
+}
+
+# principalSet: members are case-sensitive, so these are two bindings.
+run "principal_sets_differing_in_letter_case_are_two_grants" {
+  command = plan
+
+  variables {
+    iam_members = {
+      ci-upper = { role = "roles/storage.objectViewer", member = "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/ci/attribute.repository/Acme/App" }
+      ci-lower = { role = "roles/storage.objectViewer", member = "principalSet://iam.googleapis.com/projects/123456789/locations/global/workloadIdentityPools/ci/attribute.repository/acme/app" }
+    }
+  }
+
+  assert {
+    condition     = length(google_storage_bucket_iam_member.this) == 2
+    error_message = "principalSet members that differ in letter case should be two grants."
+  }
+}
+
 run "rejects_member_without_a_type" {
   command = plan
 
