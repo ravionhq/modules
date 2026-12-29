@@ -72,6 +72,15 @@ locals {
   # CloudWatch alarm creation
   create_cloudwatch_alarms = var.cloudwatch_alarms_creation_enabled && !local.is_serverless
 
+  # EngineCPUUtilization exists only for provisioned Redis and Valkey nodes
+  create_engine_cpu_alarms = local.create_cloudwatch_alarms && var.cloudwatch_alarm_engine_cpu_enabled && local.create_replication_group
+
+  # Node count from the inputs, because count must be known at plan time
+  expected_node_count = (var.replicas_per_node_group + 1) * (local.cluster_mode_enabled ? var.num_node_groups : 1)
+
+  # Sorted so each alarm keeps watching the same node
+  replication_group_node_ids = local.create_replication_group ? sort(aws_elasticache_replication_group.this[0].member_clusters) : []
+
   # Resource identifier for CloudWatch (used in dimensions)
   cloudwatch_dimension_value = local.create_replication_group ? tolist(aws_elasticache_replication_group.this[0].member_clusters)[0] : (
     local.create_cluster ? aws_elasticache_cluster.this[0].cluster_id : null

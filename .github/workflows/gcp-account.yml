@@ -1,0 +1,73 @@
+name: GCP Account Module
+
+# gcp/account is the Google Cloud account module Ravion's setup command
+# installs. Its source is Ravion's source repository; each version reaches
+# main here, file for file, through a reviewed pull request (main rejects
+# direct pushes). Ravion's release job then pushes only the tag
+# rvn-gcp-account@<VERSION>, and only once main's gcp/account tree equals that
+# version's. The setup command checks that the tag's gcp/account holds exactly
+# the files of that version, so a published version never changes: this
+# check refuses pull requests that change gcp/account under a VERSION that is
+# already tagged.
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'gcp/account/**'
+      - '.github/workflows/gcp-account.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check GCP account module version
+    runs-on: ravion/ee=github-actions-other/type=sandbox/cpu=auto/memory=auto/disk=auto/disk_cache=auto/id=${{ github.run_id }}-gcp-account-check/interruptible=true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check VERSION, CHANGELOG and the published tag
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < gcp/account/VERSION)"
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=gcp/account/VERSION::VERSION must be MAJOR.MINOR.PATCH, got '${version}'."
+            exit 1
+          fi
+          newest="$(sed -n 's/^## \([0-9][0-9.]*\)[[:space:]]*$/\1/p' gcp/account/CHANGELOG.md | head -n 1)"
+          if [ "${newest}" != "${version}" ]; then
+            echo "::error file=gcp/account/CHANGELOG.md::The newest CHANGELOG entry is '${newest}', but VERSION is '${version}'."
+            exit 1
+          fi
+
+          tag="rvn-gcp-account@${version}"
+          # --exit-code exits 2 only when the tag does not exist; any other
+          # failure (network, auth) must fail the check, not skip it.
+          lookup=0
+          git ls-remote --exit-code --tags origin "refs/tags/${tag}" > /dev/null || lookup=$?
+          if [ "${lookup}" -ne 0 ] && [ "${lookup}" -ne 2 ]; then
+            echo "::error::Looking up ${tag} failed (git ls-remote exited ${lookup})."
+            exit 1
+          fi
+          if [ "${lookup}" -eq 0 ]; then
+            git fetch --quiet --no-tags --depth=1 origin "+refs/tags/${tag}:refs/tags/${tag}"
+            published="$(git rev-parse "refs/tags/${tag}^{commit}:gcp/account")"
+            current="$(git rev-parse "HEAD:gcp/account")"
+            if [ "${published}" != "${current}" ]; then
+              echo "::error file=gcp/account/VERSION::${tag} is already published with different files. Change the module in Ravion's source repository under a new VERSION; it is published here from there."
+              exit 1
+            fi
+            echo "${tag} is published and matches gcp/account."
+          else
+            echo "${tag} is not published yet."
+          fi
+

@@ -135,6 +135,79 @@ locals {
     Resource = "*"
   }] : []
 
+  # Service-scoped use, the shape of AWS-managed service keys (aws/rds and
+  # similar): principals in this account may use the key only through the
+  # listed services.
+  via_service_statement = length(var.key_use_via_services) > 0 ? [{
+    Sid       = "AllowKeyUseViaServices"
+    Effect    = "Allow"
+    Principal = { AWS = "*" }
+    Action = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+      "kms:CreateGrant",
+      "kms:ListGrants",
+      "kms:DescribeKey",
+    ]
+    Resource = "*"
+    Condition = {
+      StringEquals = {
+        "kms:CallerAccount" = data.aws_caller_identity.current.account_id
+        "kms:ViaService"    = var.key_use_via_services
+      }
+    }
+  }] : []
+
+  # An explicit deny overrides every IAM allow, including the root statement's
+  # delegation. AWS service principals keep using their grants, and grant
+  # creation stays allowed so services can attach the key to new resources.
+  deny_outside_via_services_statement = var.deny_key_use_outside_via_services && length(var.key_use_via_services) > 0 ? [{
+    Sid       = "DenyKeyUseOutsideViaServices"
+    Effect    = "Deny"
+    Principal = { AWS = "*" }
+    Action = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+    ]
+    Resource = "*"
+    Condition = merge(
+      {
+        StringNotEquals = { "kms:ViaService" = var.key_use_via_services }
+        BoolIfExists    = { "aws:PrincipalIsAWSService" = "false" }
+      },
+      length(var.key_user_role_arns) > 0 ? { ArnNotLike = { "aws:PrincipalArn" = var.key_user_role_arns } } : {},
+    )
+  }] : []
+
+  protected_admin_statement = length(var.protected_key_admin_principal_arns) > 0 ? [{
+    Sid       = "DenyKeyAdministrationExceptProtected"
+    Effect    = "Deny"
+    Principal = { AWS = "*" }
+    Action = [
+      "kms:PutKeyPolicy",
+      "kms:ScheduleKeyDeletion",
+      "kms:DisableKey",
+      "kms:DisableKeyRotation",
+      "kms:RevokeGrant",
+      "kms:CreateAlias",
+      "kms:UpdateAlias",
+      "kms:DeleteAlias",
+      # A replica shares this key's material under its own key policy, so
+      # replicating would bypass this key's restrictions.
+      "kms:ReplicateKey",
+      "kms:UpdatePrimaryRegion",
+    ]
+    Resource = "*"
+    Condition = {
+      ArnNotLike   = { "aws:PrincipalArn" = var.protected_key_admin_principal_arns }
+      BoolIfExists = { "aws:PrincipalIsAWSService" = "false" }
+    }
+  }] : []
+
   key_policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
@@ -143,6 +216,9 @@ locals {
       local.user_statement,
       local.signer_statement,
       local.public_key_reader_statement,
+      local.via_service_statement,
+      local.deny_outside_via_services_statement,
+      local.protected_admin_statement,
     )
   })
 }
@@ -158,6 +234,23 @@ resource "aws_kms_key" "this" {
   policy = local.key_policy
 
   tags = local.tags
+
+  lifecycle {
+    precondition {
+      condition     = !var.deny_key_use_outside_via_services || length(var.key_use_via_services) > 0
+      error_message = "deny_key_use_outside_via_services requires at least one key_use_via_services entry; otherwise every non-service use of the key is denied."
+    }
+
+    precondition {
+      condition     = !var.deny_key_use_outside_via_services || alltrue([for arn in var.key_user_role_arns : !endswith(arn, ":root")])
+      error_message = "deny_key_use_outside_via_services cannot exempt account-root key users: the deny matches aws:PrincipalArn, so roles the account delegates to would lose direct use. List the roles in key_user_role_arns instead."
+    }
+
+    precondition {
+      condition     = length(var.key_use_via_services) == 0 || var.key_usage == "ENCRYPT_DECRYPT"
+      error_message = "key_use_via_services only applies to ENCRYPT_DECRYPT keys."
+    }
+  }
 }
 
 resource "aws_kms_alias" "this" {

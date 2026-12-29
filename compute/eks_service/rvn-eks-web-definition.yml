@@ -4,8 +4,8 @@ definition:
   name: EKS Web Service
   description: Web server on EKS for running any HTTP application on your Kubernetes cluster behind a shared load balancer, with no Kubernetes manifests or Helm charts to write.
 release:
-  version: 2.0.0
-  description: Size the Spot burst pool for demand beyond the On-Demand baseline. Prometheus triggers no longer count the baseline pods' capacity as Spot demand, so the pool stops running extra Spot pods for work the baseline already serves. When upgrading, remove any baseline subtraction your queries already do, and add subtractBaseline false to triggers that measure a backlog of waiting work.
+  version: 2.1.0
+  description: Add an egress allow-list that limits where a service's pods may connect to cluster DNS and the EKS services, namespaces and CIDR blocks you list, so a compromised service cannot reach the rest of the cluster or the internet. Off by default.
 module:
   inputs:
     - id: section_cluster
@@ -504,6 +504,52 @@ module:
       collapsible: true
       required: false
       default: null
+    - description: Block every outbound connection from this service's pods except cluster DNS and the destinations below, in the cluster and to the internet. Replies to requests the service receives are not affected. A service that calls AWS APIs must also list the AWS endpoints it uses and the EKS Pod Identity agent (169.254.170.23/32, port 80).
+      id: egress_allow_list_enabled
+      label: Egress allow-list
+      type: boolean
+      collapsible: true
+      default: false
+    - description: Where this service's pods may connect. Each destination is an EKS service (in this namespace, or in the namespace given), every pod in a namespace, or a CIDR block outside the cluster.
+      id: egress_allowed_destinations
+      label: Allowed destinations
+      type: object_array
+      item_label: Destination
+      collapsible: true
+      required: false
+      default: []
+      show_when:
+        egress_allow_list_enabled: true
+      item_inputs:
+        - id: workload
+          label: EKS service
+          type: string
+          description: Name of the EKS service whose pods may be called. Leave empty to allow a whole namespace or a CIDR block.
+          placeholder: api
+          required: false
+        - id: namespace
+          label: Namespace
+          type: string
+          description: Namespace of the EKS service above, or on its own, a namespace whose pods may all be called. Empty means this service's namespace.
+          placeholder: monitoring
+          required: false
+        - id: cidr
+          label: CIDR block
+          type: string
+          description: Addresses outside the cluster that may be called. Use it instead of EKS service and namespace, never with them. In-cluster services are matched by their pods, so name them above rather than by Service IP.
+          placeholder: 10.0.0.0/16
+          required: false
+          patterns:
+            - message: Enter an IPv4 CIDR block, such as 10.0.0.0/16.
+              pattern: ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$
+        - id: port
+          label: Port
+          type: number
+          description: TCP port the destination may be called on. Empty allows every port.
+          placeholder: "443"
+          required: false
+          min: 1
+          max: 65535
     - id: section_alarms
       label: Alarms
       type: section
@@ -660,6 +706,12 @@ module:
                   ingress:
                     fromReleases: '<< module.input.ingress_allowed_workloads != nil ? module.input.ingress_allowed_workloads : [] >>'
                     fromCIDRs: '<< stack.output.load_balancer_subnet_cidr_blocks != nil ? stack.output.load_balancer_subnet_cidr_blocks : [] >>'
+                  egress:
+                    enabled: '<< module.input.egress_allow_list_enabled == true >>'
+                    to: >-
+                      << module.input.egress_allow_list_enabled == true && module.input.egress_allowed_destinations != nil ?
+                      map(module.input.egress_allowed_destinations, {"release": #.workload ?? "", "namespace": #.namespace ?? "",
+                      "cidr": #.cidr ?? "", "ports": #.port != nil ? [int(#.port)] : []}) : [] >>
                 targetGroupBinding:
                   targetType: ip
                   vpcId: << module.input.vpc_id >>
@@ -1032,6 +1084,15 @@ module:
 
     Every deploy runs `helm upgrade --install --atomic`, so a release either lands completely or leaves the cluster on the previous revision. Pods roll with zero unavailable. **Maximum rollout surge (%)** defaults to 100%, allowing a full replacement set to start together when enough matching capacity is already available. Lower this advanced setting to limit temporary capacity. Existing explicitly configured surge values are retained.
 
+    ## Network allow-lists
+
+    Both allow-lists render Kubernetes NetworkPolicies, which the EKS Cluster module enforces through the VPC CNI.
+
+    - **Ingress allow-list** names the EKS services in this namespace that may call this one. Once set, every other pod in the cluster is blocked; the load balancer's subnets are always admitted, so public traffic and health checks keep working.
+    - **Egress allow-list** limits where this service's pods may connect. Once on, they reach only cluster DNS and the **Allowed destinations**: an EKS service (by name, in this namespace or the one given), every pod of a namespace, or a CIDR block outside the cluster, each on one TCP port or all of them. Everything else, other pods, node and instance metadata addresses, and the internet, is refused. Replies to requests the service receives are not affected. Name in-cluster services by EKS service or namespace, not by their Service IP: the policy matches the pods behind a Service. A service that calls AWS APIs must also allow the EKS Pod Identity agent (`169.254.170.23/32`, port 80) and the AWS endpoints it uses.
+
+    Policies select pods by label, so the namespace is the trust boundary: anyone who can create pods in it can give them an allowed service's labels.
+
     ## Graceful shutdown
 
     A pod stops during every rollout, scale-in and node drain. The defaults make that invisible to clients of an ordinary HTTP service: at least two pods, spread across zones and nodes; a 10-second pre-stop delay; a load balancer readiness gate; a disruption budget; and a 30-second grace period. Services that hold long-lived connections, such as WebSockets or streaming responses, usually need a longer grace period to hand clients over to other pods. Four inputs control how a stop happens:
@@ -1140,6 +1201,9 @@ module:
     | Pre-stop delay (secs) | No | 10 | Time a stopping pod keeps serving before SIGTERM, so the load balancer deregisters it first; must be less than the grace period |
     | Disruption budget | No | true | Render a PodDisruptionBudget limiting voluntary evictions |
     | Minimum available pods | No | 1 | Pods kept running during a node drain when the disruption budget is on |
+    | Ingress allow-list | No | - | EKS services in this namespace that may call this one; the load balancer is always allowed |
+    | Egress allow-list | No | false | Block outbound connections except cluster DNS and the allowed destinations |
+    | Allowed destinations | No | - | Array of {workload, namespace, cidr, port}; each names an EKS service, a namespace or a CIDR block |
     | Runtime environment variables | No | - | Array of {name, value} objects |
     | Runtime secrets | No | - | Array of {name, value_from} ARN references |
     | Deploy-provided environment variables | No | - | Names a pipeline deploy step may set to plain values |

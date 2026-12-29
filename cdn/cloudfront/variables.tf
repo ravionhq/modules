@@ -329,6 +329,17 @@ variable "default_cache_behavior" {
   }
 }
 
+variable "accept_header_cache_key_enabled" {
+  type        = bool
+  description = "Whether the default behavior uses a module-managed cache policy that matches the AWS managed UseOriginCacheControlHeaders-QueryStrings policy plus the Accept header, so origins that negotiate on Accept (Markdown or HTML) get a cache entry per representation. Host is left out of the key for S3 default origins."
+  default     = false
+
+  validation {
+    condition     = !var.accept_header_cache_key_enabled || var.default_cache_behavior.cache_policy_id == null
+    error_message = "accept_header_cache_key_enabled cannot be combined with default_cache_behavior.cache_policy_id."
+  }
+}
+
 ################################################################################
 # Ordered Cache Behaviors
 ################################################################################

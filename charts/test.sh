@@ -695,6 +695,57 @@ test_rvn_eks_web() {
     "1" "$(count "${deny_all}" NetworkPolicy)"
   assert_eq "web: an allow-list with no sources denies every ingress peer" \
     "0" "$(q "${deny_all}" "${np} | .spec.ingress | length")"
+  assert_eq "web: no egress NetworkPolicy renders by default" \
+    "0" "$(q "${full}" "[.[] | select(.kind == \"NetworkPolicy\" and (.spec.policyTypes | contains([\"Egress\"])))] | length")"
+
+  # --- egress allow-list -----------------------------------------------------
+  local egress
+  egress="$(render "${chart}" egress --values "${CHARTS_DIR}/${chart}/ci/network-policy-egress-values.yaml")"
+  local enp='.[] | select(.kind == "NetworkPolicy")'
+  assert_eq "web: an egress allow-list alone renders one Egress-only policy named -egress" \
+    "1 test-release-rvn-eks-web-egress Egress" \
+    "$(count "${egress}" NetworkPolicy) $(q "${egress}" "${enp} | .metadata.name") $(q "${egress}" "${enp} | .spec.policyTypes | join(\",\")")"
+  assert_eq "web: the egress policy selects this release's pods" \
+    "test-release" "$(q "${egress}" "${enp} | .spec.podSelector.matchLabels[\"app.kubernetes.io/instance\"]")"
+  assert_eq "web: egress always allows kube-dns in kube-system on UDP and TCP 53" \
+    "kube-system kube-dns UDP/53,TCP/53" \
+    "$(q "${egress}" "${enp} | .spec.egress[0] | [.to[0].namespaceSelector.matchLabels[\"kubernetes.io/metadata.name\"], .to[0].podSelector.matchLabels[\"k8s-app\"], (.ports | map(.protocol + \"/\" + (.port | tostring)) | join(\",\"))] | join(\" \")")"
+  assert_eq "web: a release destination is a same-namespace pod selector on its ports" \
+    "api false TCP/8080" \
+    "$(q "${egress}" "${enp} | .spec.egress[1] | [.to[0].podSelector.matchLabels[\"app.kubernetes.io/instance\"], (.to[0] | has(\"namespaceSelector\")), (.ports | map(.protocol + \"/\" + (.port | tostring)) | join(\",\"))] | join(\" \")")"
+  assert_eq "web: release plus namespace is one peer matching both" \
+    "monitoring collector 1 TCP/4317,TCP/4318" \
+    "$(q "${egress}" "${enp} | .spec.egress[2] | [.to[0].namespaceSelector.matchLabels[\"kubernetes.io/metadata.name\"], .to[0].podSelector.matchLabels[\"app.kubernetes.io/instance\"], (.to | length), (.ports | map(.protocol + \"/\" + (.port | tostring)) | join(\",\"))] | join(\" \")")"
+  assert_eq "web: a namespace destination without ports allows every port" \
+    "logging false null" \
+    "$(q "${egress}" "${enp} | .spec.egress[3] | [.to[0].namespaceSelector.matchLabels[\"kubernetes.io/metadata.name\"], (.to[0] | has(\"podSelector\")), (.ports | tostring)] | join(\" \")")"
+  assert_eq "web: a cidr destination is an ipBlock with its protocol" \
+    "10.0.0.0/16 UDP/514" \
+    "$(q "${egress}" "${enp} | .spec.egress[4] | [.to[0].ipBlock.cidr, (.ports | map(.protocol + \"/\" + (.port | tostring)) | join(\",\"))] | join(\" \")")"
+  assert_eq "web: no destinations leaves only DNS" \
+    "1" "$(q "$(render "${chart}" egress-dns-only --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" --set networkPolicy.egress.enabled=true)" "${enp} | .spec.egress | length")"
+  assert_eq "web: ingress and egress allow-lists render as two policies" \
+    "Egress Ingress" \
+    "$(q "$(render "${chart}" egress-and-ingress --values "${CHARTS_DIR}/${chart}/ci/network-policy-egress-values.yaml" --set networkPolicy.enabled=true)" "[${enp} | .spec.policyTypes[]] | sort | join(\" \")")"
+  if helm template test-release "$(chart_path "${chart}")" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" \
+    --set networkPolicy.egress.enabled=true \
+    --set 'networkPolicy.egress.to[0].release=api' --set 'networkPolicy.egress.to[0].cidr=10.0.0.0/16' \
+    >/dev/null 2>"${WORK_DIR}/egress-both.err"; then
+    fail "web: a destination with both a cidr and a release fails the render" "render error" "render succeeded"
+  else
+    assert_eq "web: a destination with both a cidr and a release fails the render" \
+      "1" "$(grep -c 'not both' "${WORK_DIR}/egress-both.err")"
+  fi
+  if helm template test-release "$(chart_path "${chart}")" \
+    --values "${CHARTS_DIR}/${chart}/ci/default-values.yaml" \
+    --set networkPolicy.egress.enabled=true --set 'networkPolicy.egress.to[0].ports[0]=443' \
+    >/dev/null 2>"${WORK_DIR}/egress-empty.err"; then
+    fail "web: a destination with no peer fails the render" "render error" "render succeeded"
+  else
+    assert_eq "web: a destination with no peer fails the render" \
+      "1" "$(grep -c 'set release, namespace or cidr' "${WORK_DIR}/egress-empty.err")"
+  fi
 
   test_spot_burst_chart rvn-eks-web
   local spot_burst
@@ -1096,6 +1147,43 @@ test_karpenter_resources() {
   else
     pass "${chart}: a drain bound that is not a duration is rejected"
   fi
+
+  # Karpenter subtracts every node already deleting from each reason's budget.
+  # A budget shared by all reasons lets draining store nodes use it up and stop
+  # empty ones from being removed, so emptiness has a budget of its own.
+  local stateful_budget_for='[.spec.disruption.budgets[] | select(.reasons // [] | contains(["REASON"])) | .nodes] | join(",")'
+  assert_eq "${chart}: empty store nodes may all be removed at once" \
+    "100%" "$(q "${stateful}" "${stateful_pool} | ${stateful_budget_for//REASON/Empty}")"
+  assert_eq "${chart}: drifted store nodes are replaced a tenth at a time" \
+    "10%" "$(q "${stateful}" "${stateful_pool} | ${stateful_budget_for//REASON/Drifted}")"
+  assert_eq "${chart}: no store-pool budget applies to every reason" \
+    "0" "$(q "${stateful}" "[${stateful_pool} | .spec.disruption.budgets[] | select(has(\"reasons\") | not)] | length")"
+  assert_eq "${chart}: the default pool keeps Karpenter's default budget" \
+    "false" "$(q "${stateful}" "${default_pool} | .spec.disruption | has(\"budgets\")")"
+  local stateful_budgets
+  stateful_budgets="$(render "${chart}" stateful-budgets --values "$(chart_path "${chart}")/ci/default-values.yaml" \
+    --set statefulPool.enabled=true --set-json 'statefulPool.disruptionBudgets=[{"nodes":"1","reasons":["Drifted"]}]')"
+  assert_eq "${chart}: store-pool budgets are configurable" \
+    "1 Drifted" "$(q "${stateful_budgets}" "${stateful_pool} | .spec.disruption.budgets | map(.nodes + \" \" + (.reasons | join(\",\"))) | join(\";\")")"
+  expect_template_failure "${chart}" "${chart}: a store-pool budget without reasons is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"10%"}]'
+  # Karpenter's NodePool CRD rejects these at admission; the chart rejects
+  # them at render instead.
+  local scheduled
+  scheduled="$(render "${chart}" stateful-scheduled --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"0 9 * * mon-fri","duration":"8h"}]')"
+  assert_eq "${chart}: a scheduled store-pool budget renders" \
+    "0 9 * * mon-fri 8h" "$(q "${scheduled}" "${stateful_pool} | .spec.disruption.budgets[0] | .schedule + \" \" + .duration")"
+  expect_template_failure "${chart}" "${chart}: a budget schedule without a duration is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration without a schedule is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"duration":"1h"}]'
+  expect_template_failure "${chart}" "${chart}: a budget duration in seconds is rejected" \
+    --values "$(chart_path "${chart}")/ci/default-values.yaml" --set statefulPool.enabled=true \
+    --set-json 'statefulPool.disruptionBudgets=[{"nodes":"0","reasons":["Drifted"],"schedule":"@daily","duration":"30s"}]'
 }
 
 ################################################################################

@@ -39,6 +39,25 @@ locals {
 }
 
 locals {
+  # Host is in the managed policy's key and must stay there (see
+  # cloudfront_cache_policy.tf), except for S3 origins: a cache policy always
+  # forwards its headers, and the viewer Host breaks OAC-signed S3 requests.
+  accept_header_cache_key_host_included = !anytrue([
+    for o in var.origins : o.s3_origin_enabled if o.origin_id == var.default_cache_behavior.target_origin_id
+  ])
+  accept_header_cache_key_headers = concat(
+    ["accept"],
+    local.accept_header_cache_key_host_included ? ["host"] : [],
+    ["origin", "x-http-method-override", "x-http-method", "x-method-override"],
+  )
+  default_cache_policy_id = (
+    var.accept_header_cache_key_enabled ?
+    aws_cloudfront_cache_policy.accept_header[0].id :
+    var.default_cache_behavior.cache_policy_id
+  )
+}
+
+locals {
   vpc_origin_endpoints = {
     for o in var.origins : o.origin_id => {
       arn                    = o.vpc_origin_arn

@@ -39,6 +39,13 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_cloudfront_cache_policy.accept_header
+    values = {
+      id = "accept-header-cache-policy-test"
+    }
+  }
+
+  override_resource {
     target = aws_cloudwatch_log_group.access_logs
     values = {
       arn = "arn:aws:logs:us-east-1:123456789012:log-group:/aws/cloudfront/test-cf"
@@ -412,5 +419,18 @@ run "new_distribution_alongside_byo_can_use_managed_domains" {
   assert {
     condition     = length(aws_cloudfront_distribution.managed) == 1 && length(aws_cloudfront_distribution.this) == 1
     error_message = "A new managed distribution is added next to the existing one."
+  }
+}
+
+run "managed_distribution_uses_accept_cache_policy" {
+  command = plan
+
+  variables {
+    accept_header_cache_key_enabled = true
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.managed["primary"].default_cache_behavior[0].cache_policy_id == "accept-header-cache-policy-test"
+    error_message = "Distributions with Ravion-managed domains must use the Accept cache policy too."
   }
 }

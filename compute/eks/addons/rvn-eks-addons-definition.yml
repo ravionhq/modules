@@ -4,8 +4,8 @@ definition:
   name: EKS Add-ons
   description: Selectable add-ons for an existing EKS cluster.
 release:
-  version: 1.8.0
-  description: "Large Mimir clusters can give rollouts more time: mimir_helm_timeout_seconds sets how long an apply waits for the Mimir release, so adding ingesters no longer fails the apply mid-rollout."
+  version: 1.9.0
+  description: "Empty store nodes are always consolidated: the addon-stateful NodePool gives emptiness its own disruption budget, so store nodes waiting on a drain no longer keep empty ones running."
 module:
   inputs:
     - id: cluster

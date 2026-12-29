@@ -73,3 +73,18 @@ variable "certificate_validation_wait_enabled" {
   description = "If true, create aws_acm_certificate_validation and wait until the certificate is issued."
   default     = false
 }
+
+################################################################################
+# Retired certificates
+################################################################################
+
+variable "retired_certificate_arns" {
+  type        = list(string)
+  description = "ARNs of certificates this module used before 1.2.1 that it no longer manages. Adding an ARN imports that certificate without changing it; removing the ARN afterwards deletes it. Remove an ARN only once nothing uses the certificate."
+  default     = []
+
+  validation {
+    condition     = alltrue([for arn in var.retired_certificate_arns : can(regex("^arn:aws[a-z-]*:acm:[a-z0-9-]+:[0-9]{12}:certificate/[0-9a-f-]+$", arn))])
+    error_message = "Each retired_certificate_arns entry must be an ACM certificate ARN."
+  }
+}
