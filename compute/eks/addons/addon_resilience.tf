@@ -19,7 +19,9 @@
 #      Tempo, the Thanos compactor), which cannot be budgeted without blocking
 #      every drain, so consolidation never moves them mid-write. On their own
 #      NodePool a bounded drain (addon_stateful_node_pool_termination_grace_period)
-#      keeps that from stalling a node's deletion forever.
+#      keeps that from stalling a node's deletion forever, and a disruption
+#      budget for empty nodes alone keeps a drain in progress from stopping
+#      empty nodes being removed.
 #   4. Requests that match what each component uses, so the node it lands on
 #      can hold it.
 #

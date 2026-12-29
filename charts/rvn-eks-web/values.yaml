@@ -113,7 +113,8 @@ service:
 # -- Ingress allow-list rendered as a NetworkPolicy. Needs NetworkPolicy
 # enforcement in the cluster (the EKS Cluster module turns it on in the VPC
 # CNI). When enabled, only the listed sources may reach the container port;
-# everything else in the cluster is denied. Egress is never restricted.
+# everything else in the cluster is denied. Outbound traffic is governed
+# separately by networkPolicy.egress.
 # Release peers are matched by pod label, so the namespace is the trust
 # boundary: anyone able to create pods in it can impersonate an allowed
 # release. Isolate separately trusted teams by namespace instead.
@@ -127,6 +128,31 @@ networkPolicy:
     # -- CIDR blocks that may call this service, typically the shared load
     # balancer's subnets so its health checks and forwarded requests get in.
     fromCIDRs: []
+  # -- Egress allow-list, rendered as its own NetworkPolicy. Off by default:
+  # the pods may connect anywhere. When enabled, they may connect only to
+  # cluster DNS (kube-dns in kube-system, UDP and TCP 53) and to the
+  # destinations in `to`; everything else, in the cluster and outside it, is
+  # denied. Replies to connections the pods accepted are unaffected, so load
+  # balancer traffic and probes keep working. A pod that calls AWS APIs needs
+  # the EKS Pod Identity agent (cidr 169.254.170.23/32, port 80) and the AWS
+  # endpoints listed too.
+  egress:
+    enabled: false
+    # -- Allowed destinations. Each sets one peer - `release` (pods of that
+    # Helm release in this namespace, or in `namespace` when both are set),
+    # `namespace` alone (every pod in it), or `cidr` - plus optional `ports`
+    # (all ports when empty) and `protocol` (TCP by default). Name in-cluster
+    # services by release or namespace, not by Service ClusterIP: the policy
+    # matches the destination pods. On the AWS VPC CNI a Service's ClusterIP is
+    # allowed only when the Service's selector contains every label the rule
+    # selects; a release peer selects app.kubernetes.io/instance, which every
+    # rvn-eks-* Service selects on.
+    # e.g.
+    #   - release: api
+    #     ports: [8080]
+    #   - cidr: 10.0.0.0/16
+    #     ports: [443]
+    to: []
 
 # -- ARNs of Terraform-owned target groups to register this Service's pods into.
 # One TargetGroupBinding is rendered per ARN; nothing renders when empty.

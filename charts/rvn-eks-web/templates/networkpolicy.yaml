@@ -4,7 +4,8 @@ enforce NetworkPolicy for it to have any effect (the EKS Cluster module turns
 enforcement on in the VPC CNI by default). Sources are listed as OR-ed peers:
 pods of the named releases in this namespace, every pod in the named
 namespaces, and the given CIDR blocks. With enabled and no sources the policy
-denies all ingress. policyTypes lists only Ingress, so egress stays open.
+denies all ingress. policyTypes lists only Ingress; outbound traffic is
+restricted separately by the egress allow-list (networkpolicy-egress.yaml).
 
 Trust boundary: a release peer is matched by its app.kubernetes.io/instance
 pod label, which is all NetworkPolicy can see. Anyone who can create pods in
@@ -23,11 +24,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      {{- if .Values.spotBurst.enabled }}
-      app.kubernetes.io/instance: {{ .Release.Name }}
-      {{- else }}
-      {{- include "rvn-eks-web.selectorLabels" . | nindent 6 }}
-      {{- end }}
+      {{- include "rvn-eks-web.networkPolicyPodLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
   ingress:

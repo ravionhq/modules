@@ -36,6 +36,13 @@ mock_provider "aws" {
   }
 
   override_resource {
+    target = aws_cloudfront_cache_policy.accept_header
+    values = {
+      id = "accept-header-cache-policy-test"
+    }
+  }
+
+  override_resource {
     target = aws_cloudfront_function.viewer_request
     values = {
       arn    = "arn:aws:cloudfront::123456789012:function/test-cf-redirect"
@@ -1458,5 +1465,199 @@ run "test_defaults" {
   assert {
     condition     = length(aws_cloudfront_function.viewer_request) == 0
     error_message = "The viewer-request function should not be created by default."
+  }
+}
+
+#-------------------------------------------------------------------------------
+# Accept cache key
+#-------------------------------------------------------------------------------
+
+run "test_accept_header_cache_key_disabled_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_cloudfront_cache_policy.accept_header) == 0
+    error_message = "The Accept cache policy must not be created unless enabled."
+  }
+
+  assert {
+    condition     = output.cache_policy_id == null
+    error_message = "The default behavior must keep its configured cache policy when the Accept cache key is off."
+  }
+}
+
+run "test_accept_header_cache_key_alb_origin_keeps_host" {
+  command = plan
+
+  variables {
+    accept_header_cache_key_enabled = true
+    origins = [
+      {
+        origin_id   = "alb-origin"
+        domain_name = "internal-app-123.us-east-1.elb.amazonaws.com"
+      }
+    ]
+    default_cache_behavior = {
+      target_origin_id         = "alb-origin"
+      viewer_protocol_policy   = "redirect-to-https"
+      origin_request_policy_id = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+    }
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_cache_policy.accept_header) == 1
+    error_message = "The Accept cache policy must be created when enabled."
+  }
+
+  # With AllViewerExceptHostHeader, Host reaches a load balancer only through
+  # the cache policy. 1.2.0 dropped it and ALB host rules returned 503.
+  assert {
+    condition = toset(aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].headers_config[0].headers[0].items) == toset([
+      "accept",
+      "host",
+      "origin",
+      "x-http-method-override",
+      "x-http-method",
+      "x-method-override",
+    ])
+    error_message = "The Accept cache policy must keep every managed-policy header, including Host, and add Accept."
+  }
+
+  assert {
+    condition     = aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].cookies_config[0].cookie_behavior == "all"
+    error_message = "The Accept cache policy must keep all cookies in the key, like the managed policy."
+  }
+
+  assert {
+    condition     = aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config[0].query_string_behavior == "all"
+    error_message = "The Accept cache policy must keep all query strings in the key, like the managed policy."
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_cache_policy.accept_header[0].min_ttl == 0 &&
+      aws_cloudfront_cache_policy.accept_header[0].default_ttl == 0 &&
+      aws_cloudfront_cache_policy.accept_header[0].max_ttl == 31536000
+    )
+    error_message = "The Accept cache policy must follow the origin's Cache-Control like the managed policy."
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].enable_accept_encoding_gzip &&
+      aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].enable_accept_encoding_brotli
+    )
+    error_message = "The Accept cache policy must keep compressed caching."
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.this["primary"].default_cache_behavior[0].cache_policy_id == "accept-header-cache-policy-test"
+    error_message = "The default behavior must use the Accept cache policy."
+  }
+
+  assert {
+    condition     = output.cache_policy_id == "accept-header-cache-policy-test"
+    error_message = "The cache_policy_id output must report the Accept cache policy."
+  }
+}
+
+run "test_accept_header_cache_key_s3_origin_drops_host" {
+  command = plan
+
+  variables {
+    accept_header_cache_key_enabled = true
+  }
+
+  assert {
+    condition     = !contains(aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].headers_config[0].headers[0].items, "host")
+    error_message = "The Accept cache policy must not forward Host to an S3 origin, which breaks OAC-signed requests."
+  }
+
+  assert {
+    condition     = contains(aws_cloudfront_cache_policy.accept_header[0].parameters_in_cache_key_and_forwarded_to_origin[0].headers_config[0].headers[0].items, "accept")
+    error_message = "The Accept cache policy must key on Accept for S3 origins too."
+  }
+}
+
+run "test_accept_header_cache_key_rejects_explicit_policy" {
+  command = plan
+
+  variables {
+    accept_header_cache_key_enabled = true
+    default_cache_behavior = {
+      target_origin_id       = "s3-origin"
+      viewer_protocol_policy = "redirect-to-https"
+      cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    }
+  }
+
+  expect_failures = [
+    var.accept_header_cache_key_enabled,
+  ]
+}
+
+#-------------------------------------------------------------------------------
+# Real-Time Log Tests
+#-------------------------------------------------------------------------------
+
+run "test_realtime_log_config" {
+  command = plan
+  variables {
+    ravion_aws_account_id = "123456789012"
+    module_instance_id    = "minst_test"
+    logging_enabled       = false
+    distributions         = { primary = {} }
+    default_cache_behavior = {
+      target_origin_id        = "s3-origin"
+      viewer_protocol_policy  = "redirect-to-https"
+      realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    }
+    ordered_cache_behaviors = [
+      { path_pattern = "/a/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p", realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/ordered" },
+      { path_pattern = "/b/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p" },
+    ]
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this["primary"].default_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    error_message = "The default cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.this["primary"].ordered_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/ordered"
+    error_message = "The ordered cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = try(length(aws_cloudfront_distribution.this["primary"].ordered_cache_behavior[1].realtime_log_config_arn), 0) == 0
+    error_message = "A behavior without a real-time log config must stay without one."
+  }
+}
+
+run "test_realtime_log_config_managed_domains" {
+  command = plan
+  variables {
+    ravion_aws_account_id = "123456789012"
+    module_instance_id    = "minst_test"
+    logging_enabled       = false
+    distributions         = { primary = { managed_domains = ["www.example.com"] } }
+    default_cache_behavior = {
+      target_origin_id        = "s3-origin"
+      viewer_protocol_policy  = "redirect-to-https"
+      realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    }
+    ordered_cache_behaviors = [
+      { path_pattern = "/a/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p", realtime_log_config_arn = "arn:aws:cloudfront::123456789012:realtime-log-config/ordered" },
+      { path_pattern = "/b/*", target_origin_id = "s3-origin", viewer_protocol_policy = "https-only", cache_policy_id = "p" },
+    ]
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.managed["primary"].default_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/default"
+    error_message = "The default cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.managed["primary"].ordered_cache_behavior[0].realtime_log_config_arn == "arn:aws:cloudfront::123456789012:realtime-log-config/ordered"
+    error_message = "The ordered cache behavior must use its real-time log config."
+  }
+  assert {
+    condition     = try(length(aws_cloudfront_distribution.managed["primary"].ordered_cache_behavior[1].realtime_log_config_arn), 0) == 0
+    error_message = "A behavior without a real-time log config must stay without one."
   }
 }

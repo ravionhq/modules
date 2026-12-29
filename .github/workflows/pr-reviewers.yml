@@ -1,21 +1,30 @@
 name: PR reviewers
 
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it by default on public repositories, so those runs fail
+  # at startup. Coding agents push branches to this repository rather than to forks, so their
+  # pull_request runs still get a token that can request reviewers.
+  pull_request:
     types: [opened, reopened, ready_for_review, edited]
   pull_request_review:
     types: [submitted]
   pull_request_review_comment:
     types: [created]
+  # Catches PRs whose events did not run, such as while they have a merge conflict.
   schedule:
-    - cron: "0 13 * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   request-review:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || contains(fromJSON('["devin-ai-integration[bot]", "tembo[bot]"]'), github.event.pull_request.user.login)
+    # Skips the merge queue's own edits to the PR description, which cannot change the outcome.
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (
+        contains(fromJSON('["devin-ai-integration[bot]", "tembo[bot]", "plrs-sh[bot]"]'), github.event.pull_request.user.login) &&
+        (github.event.action != 'edited' || github.event.sender.login != 'ravion-merge-queue[bot]')
+      )
     permissions:
       pull-requests: write
       contents: read
@@ -29,16 +38,22 @@ jobs:
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
-            // Coding agents whose PRs get a human reviewer once Greptile is done. `replyLogin` is the
+            // Coding agents whose PRs get a human reviewer once Argus is done. `replyLogin` is the
             // agent's GraphQL login on review thread comments.
             const agents = new Map([
               ["devin-ai-integration[bot]", {name: "Devin", replyLogin: "devin-ai-integration"}],
               ["tembo[bot]", {name: "Tembo", replyLogin: "tembo"}],
+              ["plrs-sh[bot]", {name: "Polaris", replyLogin: "plrs-sh"}],
             ])
             const agentFor = (pr) => agents.get(pr.user?.login ?? "")
+            // Lowest Argus confidence score (out of 5) at which a human reviewer is requested.
+            const minArgusScore = 4
 
-            // Tembo PRs carry no requester line; Tembo credits the session's requester as a commit
-            // co-author instead. Use the earliest human author.
+            // Coding agents that co-author commits through ordinary user accounts.
+            const agentCommitLogins = new Set(["claude", "ampagent", "copilot", "cursoragent"])
+
+            // Tembo and Polaris credit the session's requester as a commit co-author. Use the
+            // earliest human author.
             async function commitRequester(pr) {
               const {repository} = await github.graphql(
                 `query($owner: String!, $repo: String!, $number: Int!) {
@@ -55,7 +70,7 @@ jobs:
               for (const {commit} of repository.pullRequest.commits.nodes) {
                 for (const author of commit.authors.nodes) {
                   const login = author.user?.login
-                  if (login && !login.endsWith("[bot]")) {
+                  if (login && !login.endsWith("[bot]") && !agentCommitLogins.has(login.toLowerCase())) {
                     return login
                   }
                 }
@@ -64,11 +79,14 @@ jobs:
             }
 
             async function reviewerFor(pr) {
-              const match = (pr.body ?? "").match(/^Requested by:[ \t]*@([A-Za-z\d](?:[A-Za-z\d]|-(?=[A-Za-z\d])){0,38})[ \t]*\r?$/m)
+              // `Requested by: @login` (Devin), or Polaris's footer `Requested by **[@login](...)**`.
+              const match =
+                (pr.body ?? "").match(/^Requested by:[ \t]*@([A-Za-z\d](?:[A-Za-z\d]|-(?=[A-Za-z\d])){0,38})[ \t]*\r?$/m) ??
+                (pr.body ?? "").match(/^Requested by \*\*\[@([A-Za-z\d](?:[A-Za-z\d]|-(?=[A-Za-z\d])){0,38})\]\(/m)
               if (match) {
                 return match[1]
               }
-              if (pr.user?.login === "tembo[bot]") {
+              if (["tembo[bot]", "plrs-sh[bot]"].includes(pr.user?.login)) {
                 const login = await commitRequester(pr)
                 if (login) {
                   return login
@@ -78,7 +96,22 @@ jobs:
               return "flybayer"
             }
 
-            async function requestReview(pr, {waitForGreptile}) {
+            // Argus writes its latest result into the PR description between these markers.
+            function argusResult(body) {
+              const footer = (body ?? "")
+                .match(/^<!-- argus-review:start -->[ \t]*\r?\n[\s\S]*?^<!-- argus-review:end -->/gm)
+                ?.at(-1)
+              if (!footer) {
+                return null
+              }
+              const score = footer.match(/Confidence Score[^<\n]*?\b([1-5])\/5\b/i)
+              return {
+                incomplete: /\bArgus review incomplete\b/i.test(footer),
+                score: score ? Number(score[1]) : null,
+              }
+            }
+
+            async function requestReview(pr, {waitForArgus}) {
               const agent = agentFor(pr)
               if (pr.state !== "open" || pr.draft || !agent) {
                 return
@@ -88,13 +121,16 @@ jobs:
                 pull_number: pr.number,
                 per_page: 100,
               })
-              // Greptile writes its summary into the body when a review finishes, and also submits
-              // a review when it has comments.
-              const greptileReviewed =
-                (pr.body ?? "").includes("<!-- greptile_confidence_score:") ||
-                reviews.some((review) => review.user?.login === "greptile-apps[bot]")
-              if (waitForGreptile && !greptileReviewed) {
-                core.info(`PR #${pr.number}: waiting for Greptile's first review`)
+              const argus = argusResult(pr.body)
+              const argusReviewed =
+                argus !== null || reviews.some((review) => review.user?.login === "ravion-argus[bot]")
+              if (waitForArgus && (!argusReviewed || argus?.incomplete)) {
+                core.info(`PR #${pr.number}: waiting for Argus to finish a review`)
+                return
+              }
+              // Applies to the sweep too: the agent must fix the findings and get a better score.
+              if (argus && argus.score !== null && argus.score < minArgusScore) {
+                core.info(`PR #${pr.number}: Argus confidence ${argus.score}/5 is below ${minArgusScore}/5`)
                 return
               }
               const reviewer = await reviewerFor(pr)
@@ -105,8 +141,8 @@ jobs:
               if (reviews.some((review) => review.state !== "PENDING" && isReviewer(review.user))) {
                 return
               }
-              if (waitForGreptile) {
-                // Wait until the agent addresses all unresolved Greptile threads.
+              if (waitForArgus) {
+                // Wait until the agent addresses all unresolved Argus threads.
                 const threads = []
                 let cursor = null
                 do {
@@ -128,12 +164,12 @@ jobs:
                   cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null
                 } while (cursor)
                 const unhandled = threads.filter(({isResolved, comments: {nodes: [first, ...replies]}}) =>
-                  first?.author?.login === "greptile-apps" &&
+                  first?.author?.login === "ravion-argus" &&
                   !isResolved &&
                   !replies.some((comment) => comment.author?.login === agent.replyLogin),
                 )
                 if (unhandled.length > 0) {
-                  core.info(`PR #${pr.number}: waiting for ${agent.name} to address ${unhandled.length} Greptile thread(s)`)
+                  core.info(`PR #${pr.number}: waiting for ${agent.name} to address ${unhandled.length} Argus thread(s)`)
                   return
                 }
               }
@@ -150,7 +186,7 @@ jobs:
                 ...context.repo,
                 pull_number: context.payload.pull_request.number,
               })
-              await requestReview(pr, {waitForGreptile: true})
+              await requestReview(pr, {waitForArgus: true})
             } else {
               const pullRequests = await github.paginate(github.rest.pulls.list, {
                 ...context.repo,
@@ -162,8 +198,10 @@ jobs:
                 (pullRequest) => agentFor(pullRequest) && !pullRequest.draft,
               )) {
                 try {
+                  // Stop waiting after two hours, so a missing or stuck Argus review cannot leave
+                  // the PR without a reviewer.
                   await requestReview(pr, {
-                    waitForGreptile:
+                    waitForArgus:
                       Date.now() - Date.parse(pr.created_at) < 2 * 60 * 60 * 1000,
                   })
                 } catch (error) {

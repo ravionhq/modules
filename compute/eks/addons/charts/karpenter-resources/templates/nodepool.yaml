@@ -87,6 +87,10 @@ spec:
 # the disruption budget, which keeps empty nodes from being consolidated. The
 # grace period bounds every drain; expiry is the pool's own, not the default
 # pool's, so stores are not moved on a schedule they gain nothing from.
+#
+# Karpenter counts every node already deleting against each reason's budget,
+# so emptiness gets a budget of its own: draining store nodes never stop empty
+# ones from being removed.
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:
@@ -130,4 +134,6 @@ spec:
   disruption:
     consolidationPolicy: WhenEmpty
     consolidateAfter: {{ .Values.statefulPool.consolidateAfter }}
+    budgets:
+      {{- toYaml .Values.statefulPool.disruptionBudgets | nindent 6 }}
 {{- end }}

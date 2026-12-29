@@ -162,13 +162,21 @@ output "connection_string_secret_name" {
 ################################################################################
 
 output "cloudwatch_alarm_arns" {
-  description = "Map of CloudWatch alarm ARNs created by this module."
-  value = local.create_cloudwatch_alarms ? {
-    cpu_utilization     = aws_cloudwatch_metric_alarm.cpu_utilization[0].arn
-    current_connections = aws_cloudwatch_metric_alarm.current_connections[0].arn
-    evictions           = aws_cloudwatch_metric_alarm.evictions[0].arn
-    memory_usage        = local.is_redis_compatible ? aws_cloudwatch_metric_alarm.database_memory_usage[0].arn : null
-  } : {}
+  description = "Map of CloudWatch alarm ARNs created by this module. Engine CPU alarms have one key per node, such as engine_cpu_utilization_001."
+  # tomap keeps the output type unchanged when the engine CPU alarms are off, so
+  # upgrading plans no changes.
+  value = tomap(merge(
+    local.create_cloudwatch_alarms ? {
+      cpu_utilization     = aws_cloudwatch_metric_alarm.cpu_utilization[0].arn
+      current_connections = aws_cloudwatch_metric_alarm.current_connections[0].arn
+      evictions           = aws_cloudwatch_metric_alarm.evictions[0].arn
+      memory_usage        = local.is_redis_compatible ? aws_cloudwatch_metric_alarm.database_memory_usage[0].arn : null
+    } : {},
+    {
+      for index, alarm in aws_cloudwatch_metric_alarm.engine_cpu_utilization :
+      "engine_cpu_utilization_${format("%03d", index + 1)}" => alarm.arn
+    }
+  ))
 }
 
 ################################################################################

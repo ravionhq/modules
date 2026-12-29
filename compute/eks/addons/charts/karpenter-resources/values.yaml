@@ -62,3 +62,20 @@ statefulPool:
   # its full grace. Null or empty waits for the pods however long they take, as
   # before chart 0.4.0, and drift then never replaces a node a store runs on.
   terminationGracePeriod: 1h
+  # How many store nodes Karpenter may disrupt at once, per reason. Karpenter
+  # subtracts every node already deleting (for any reason) from each budget,
+  # so a single budget for all reasons, its default of 10%, is used up by a
+  # node or two waiting on their stores, and empty nodes then stay. Empty
+  # nodes hold no store and may all go at once. Drifted ones are replaced up
+  # to 10% of the pool's nodes at a time, rounded up to a whole node (one for
+  # up to 10 nodes, two for 11 to 20), less the nodes already deleting or
+  # NotReady, which can bring it to zero; each waits up to
+  # terminationGracePeriod.
+  # Keep a reasons list on every budget: one without reasons limits Empty too.
+  # Replacing the list replaces both budgets; a reason no budget names is
+  # unlimited.
+  disruptionBudgets:
+    - nodes: "100%"
+      reasons: ["Empty"]
+    - nodes: "10%"
+      reasons: ["Drifted", "Underutilized"]

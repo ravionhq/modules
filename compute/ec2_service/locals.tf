@@ -86,9 +86,16 @@ locals {
     region                = local.region
   })
 
+  # Loads the env file in Manual mode without shell evaluation, so values
+  # keep the same literal meaning they have under Docker --env-file.
+  env_file_load_script = templatefile("${path.module}/templates/load_env_file.sh.tpl", {
+    env_file_path = local.env_file_path
+  })
+
   manual_deploy_prelude = templatefile("${path.module}/templates/deploy_manual_before.sh.tpl", {
     deployment_log_script = local.deployment_log_script
     env_file_path         = local.env_file_path
+    env_file_load_script  = local.env_file_load_script
     env_file_script       = local.env_file_script
     git_source_checkout_script = templatefile("${path.module}/templates/checkout_git_source.sh.tpl", {
       name                          = var.name
@@ -103,7 +110,7 @@ locals {
 
   manual_deploy_postlude = templatefile("${path.module}/templates/deploy_manual_after.sh.tpl", {
     app_runner_path               = local.app_runner_path
-    env_file_path                 = local.env_file_path
+    env_file_load_script          = local.env_file_load_script
     manual_start_command_base64   = base64encode(var.manual_start_command != null ? var.manual_start_command : "")
     start_command_path            = local.start_command_path
     source_working_directory_path = local.source_working_directory_path

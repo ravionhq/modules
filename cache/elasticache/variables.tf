@@ -434,6 +434,50 @@ variable "cloudwatch_alarm_cpu_threshold" {
   }
 }
 
+variable "cloudwatch_alarm_engine_cpu_enabled" {
+  type        = bool
+  description = "Create an EngineCPUUtilization alarm for every Redis/Valkey node. Requires cloudwatch_alarms_creation_enabled. Ignored for Memcached and serverless caches."
+  default     = false
+}
+
+variable "cloudwatch_alarm_engine_cpu_threshold" {
+  type        = number
+  description = "The engine CPU utilization threshold (percent of one core) for the CloudWatch alarm."
+  default     = 90
+
+  validation {
+    condition     = var.cloudwatch_alarm_engine_cpu_threshold >= 0 && var.cloudwatch_alarm_engine_cpu_threshold <= 100
+    error_message = "The cloudwatch_alarm_engine_cpu_threshold must be between 0 and 100."
+  }
+}
+
+variable "cloudwatch_alarm_engine_cpu_evaluation_periods" {
+  type        = number
+  description = "The number of consecutive periods engine CPU must exceed the threshold before the alarm fires."
+  default     = 3
+
+  validation {
+    condition     = var.cloudwatch_alarm_engine_cpu_evaluation_periods >= 1 && floor(var.cloudwatch_alarm_engine_cpu_evaluation_periods) == var.cloudwatch_alarm_engine_cpu_evaluation_periods
+    error_message = "The cloudwatch_alarm_engine_cpu_evaluation_periods must be a whole number of at least 1."
+  }
+
+  validation {
+    condition     = var.cloudwatch_alarm_engine_cpu_evaluation_periods * var.cloudwatch_alarm_engine_cpu_period <= (var.cloudwatch_alarm_engine_cpu_period >= 3600 ? 604800 : 86400)
+    error_message = "The engine CPU alarm window (period x evaluation periods) must be at most 1 day, or 7 days with a 3600-second period. CloudWatch rejects longer windows."
+  }
+}
+
+variable "cloudwatch_alarm_engine_cpu_period" {
+  type        = number
+  description = "The engine CPU alarm period in seconds. ElastiCache publishes this metric once a minute."
+  default     = 60
+
+  validation {
+    condition     = contains([60, 300, 900, 3600], var.cloudwatch_alarm_engine_cpu_period)
+    error_message = "The cloudwatch_alarm_engine_cpu_period must be one of: 60, 300, 900, or 3600 seconds."
+  }
+}
+
 variable "cloudwatch_alarm_memory_threshold" {
   type        = number
   description = "The memory utilization threshold (percent) for the CloudWatch alarm."

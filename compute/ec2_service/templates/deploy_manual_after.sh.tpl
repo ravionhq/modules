@@ -7,9 +7,7 @@ set -euo pipefail
 # Supervisord starts the app without a login environment; give the start
 # command the same root-shell semantics as the deploy commands.
 export HOME="$${HOME:-/root}"
-set -a
-. "${env_file_path}"
-set +a
+${env_file_load_script}
 if [ -s "${source_working_directory_path}" ]; then
   cd "$(cat "${source_working_directory_path}")"
 fi

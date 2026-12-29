@@ -136,3 +136,26 @@ run "with_multiple_domains" {
     error_message = "Domains after the first should be passed as subject alternative names"
   }
 }
+
+################################################################################
+# Retired certificates
+################################################################################
+
+run "retired_certificates_default_empty" {
+  command = plan
+
+  assert {
+    condition     = length(aws_acm_certificate.retired) == 0
+    error_message = "No retired certificates should be managed by default"
+  }
+}
+
+run "retired_certificates_rejects_non_acm_arn" {
+  command = plan
+
+  variables {
+    retired_certificate_arns = ["arn:aws:iam::123456789012:server-certificate/old"]
+  }
+
+  expect_failures = [var.retired_certificate_arns]
+}

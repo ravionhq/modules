@@ -276,13 +276,18 @@ run "manual_start_command_is_supervised" {
   }
 
   assert {
-    condition     = strcontains(aws_ssm_document.deploy.content, "GIT_ASKPASS") && strcontains(aws_ssm_document.deploy.content, "SOURCE_DIRECTORY=\"$SOURCE_ROOT/source\"")
-    error_message = "Manual deploys must authenticate transiently and check source out under the Ravion-managed directory."
+    condition     = !strcontains(aws_ssm_document.deploy.content, "GIT_ASKPASS") && strcontains(aws_ssm_document.deploy.content, "credential.$SOURCE_REPO_ORIGIN.helper=") && strcontains(aws_ssm_document.deploy.content, "SOURCE_DIRECTORY=\"$SOURCE_ROOT/source\"")
+    error_message = "Manual deploys must scope Git credentials to the source origin (without GIT_ASKPASS) and check source out under the Ravion-managed directory."
   }
 
   assert {
     condition     = strcontains(aws_ssm_document.deploy.content, "if ! command -v git") && strcontains(aws_ssm_document.deploy.content, "dnf install -y git")
     error_message = "Source-backed manual deploys must install Git on existing instances before checkout."
+  }
+
+  assert {
+    condition     = !strcontains(aws_ssm_document.deploy.content, ". \"/etc/ravion/") && length(regexall("export %q", aws_ssm_document.deploy.content)) == 2
+    error_message = "Manual deploys and the start command must load the env file literally (Docker --env-file semantics), not by sourcing it."
   }
 
   assert {

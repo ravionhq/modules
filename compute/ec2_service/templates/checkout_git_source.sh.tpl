@@ -20,6 +20,40 @@ else
     exit 1
   fi
 
+  case "$SOURCE_REPO" in
+    git@*:*)
+      SOURCE_REPO_HOST=$${SOURCE_REPO#git@}
+      SOURCE_REPO_HOST=$${SOURCE_REPO_HOST%%:*}
+      SOURCE_REPO_PATH=$${SOURCE_REPO#*:}
+      SOURCE_REPO="https://$SOURCE_REPO_HOST/$SOURCE_REPO_PATH"
+      ;;
+  esac
+
+  case "$SOURCE_REPO" in
+    https:///*|http:///*)
+      echo "Git source repository must include a host" >&2
+      exit 1
+      ;;
+    https://*/*|http://*/*) ;;
+    *)
+      echo "Git source repository must use an HTTP(S) or git@ URL" >&2
+      exit 1
+      ;;
+  esac
+
+  SOURCE_REPO_ORIGIN=$(printf '%s' "$SOURCE_REPO" | sed -E 's#^(https?://)([^/@]*@)?([^/@]+)(/.*|$)#\1\3#')
+  case "$SOURCE_REPO_ORIGIN" in
+    *@*|https://?*/*|http://?*/*|https://|http://)
+      echo "Git source repository origin could not be parsed" >&2
+      exit 1
+      ;;
+    https://?*|http://?*) ;;
+    *)
+      echo "Git source repository origin could not be parsed" >&2
+      exit 1
+      ;;
+  esac
+
   GIT_CREDENTIAL=$(aws ssm get-parameter \
     --name "$GIT_TOKEN_PARAMETER_NAME" \
     --with-decryption \
@@ -44,49 +78,37 @@ else
   unset GIT_CREDENTIAL
   export RVN_GIT_USERNAME RVN_GIT_PASSWORD GIT_TERMINAL_PROMPT=0
 
-  GIT_ASKPASS_SCRIPT=$(mktemp /tmp/ravion-git-askpass.XXXXXX)
+  RVN_GIT_CREDENTIAL_HELPER='!f() { [ "$1" = get ] || exit 0; printf "username=%s\npassword=%s\n" "$RVN_GIT_USERNAME" "$RVN_GIT_PASSWORD"; }; f'
+  rvn_git() {
+    git \
+      -c "credential.$SOURCE_REPO_ORIGIN.helper=" \
+      -c "credential.$SOURCE_REPO_ORIGIN.helper=$RVN_GIT_CREDENTIAL_HELPER" \
+      "$@"
+  }
   cleanup_git_credentials() {
-    rm -f "$GIT_ASKPASS_SCRIPT"
     rm -rf "$SOURCE_STAGING_DIRECTORY"
-    unset RVN_GIT_USERNAME RVN_GIT_PASSWORD GIT_ASKPASS
+    unset RVN_GIT_USERNAME RVN_GIT_PASSWORD RVN_GIT_CREDENTIAL_HELPER
+    unset -f rvn_git 2>/dev/null || true
   }
   trap cleanup_git_credentials EXIT
-  cat > "$GIT_ASKPASS_SCRIPT" <<'GIT_ASKPASS'
-#!/bin/sh
-case "$1" in
-  *Username*) printf '%s\n' "$RVN_GIT_USERNAME" ;;
-  *) printf '%s\n' "$RVN_GIT_PASSWORD" ;;
-esac
-GIT_ASKPASS
-  chmod 700 "$GIT_ASKPASS_SCRIPT"
-  export GIT_ASKPASS="$GIT_ASKPASS_SCRIPT"
-
-  case "$SOURCE_REPO" in
-    git@*:*)
-      SOURCE_REPO_HOST=$${SOURCE_REPO#git@}
-      SOURCE_REPO_HOST=$${SOURCE_REPO_HOST%%:*}
-      SOURCE_REPO_PATH=$${SOURCE_REPO#*:}
-      SOURCE_REPO="https://$SOURCE_REPO_HOST/$SOURCE_REPO_PATH"
-      ;;
-  esac
 
   mkdir -p "$SOURCE_ROOT"
   rm -rf "$SOURCE_STAGING_DIRECTORY"
-  git clone --no-checkout "$SOURCE_REPO" "$SOURCE_STAGING_DIRECTORY"
+  rvn_git clone --no-checkout "$SOURCE_REPO" "$SOURCE_STAGING_DIRECTORY"
 
   if [ -z "$SOURCE_BRANCH" ]; then
     SOURCE_BRANCH=$(git -C "$SOURCE_STAGING_DIRECTORY" symbolic-ref --short refs/remotes/origin/HEAD)
     SOURCE_BRANCH=$${SOURCE_BRANCH#origin/}
   fi
-  git -C "$SOURCE_STAGING_DIRECTORY" fetch origin "$SOURCE_BRANCH" --tags
+  rvn_git -C "$SOURCE_STAGING_DIRECTORY" fetch origin "$SOURCE_BRANCH" --tags
 
   if [ -n "$SOURCE_REF" ]; then
-    git -C "$SOURCE_STAGING_DIRECTORY" checkout --detach "$SOURCE_REF"
+    rvn_git -C "$SOURCE_STAGING_DIRECTORY" checkout --detach "$SOURCE_REF"
   else
-    git -C "$SOURCE_STAGING_DIRECTORY" checkout -B "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
+    rvn_git -C "$SOURCE_STAGING_DIRECTORY" checkout -B "$SOURCE_BRANCH" "origin/$SOURCE_BRANCH"
   fi
-  git -C "$SOURCE_STAGING_DIRECTORY" submodule sync --recursive
-  git -C "$SOURCE_STAGING_DIRECTORY" submodule update --init --recursive
+  rvn_git -C "$SOURCE_STAGING_DIRECTORY" submodule sync --recursive
+  rvn_git -C "$SOURCE_STAGING_DIRECTORY" submodule update --init --recursive
 
   if [ -z "$SOURCE_BASE_PATH" ]; then SOURCE_BASE_PATH="."; fi
   SOURCE_WORKING_DIRECTORY=$(realpath -m "$SOURCE_STAGING_DIRECTORY/$SOURCE_BASE_PATH")

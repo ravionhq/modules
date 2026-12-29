@@ -568,6 +568,7 @@ CloudFront still requires the viewer's domain and SNI for HTTPS; an IP address a
 | default_cache_behavior.function_associations | CloudFront Function associations. | `list(object({event_type, function_arn}))` | `[]` | no |
 | default_cache_behavior.lambda_function_associations | Lambda@Edge associations. | `list(object({event_type, lambda_arn, body_inclusion_enabled}))` | `[]` | no |
 | default_cache_behavior.realtime_log_config_arn | Real-time log configuration ARN. | `string` | `null` | no |
+| accept_header_cache_key_enabled | Use a module-managed cache policy for the default behavior: the AWS managed UseOriginCacheControlHeaders-QueryStrings policy plus `Accept` in the cache key, so origins that negotiate on `Accept` (Markdown or HTML) get a cache entry per representation. Keeps `Host` in the key, except for S3 default origins. Cannot be combined with `default_cache_behavior.cache_policy_id`. | `bool` | `false` | no |
 
 ### Ordered Cache Behaviors
 
@@ -667,7 +668,7 @@ Access logging is enabled by default. The default destination is CloudWatch Logs
 |------|-------------|
 | anycast_ip_list_id | Associated static IP list ID, or null when disabled. |
 | anycast_ips | Created list's IPv4 addresses; empty when disabled or reusing a list. |
-| cache_policy_id | The configured ID of the cache policy attached to the default behavior. |
+| cache_policy_id | The ID of the cache policy attached to the default behavior, including the module-managed Accept policy when `accept_header_cache_key_enabled` is on. |
 | distribution_ids | A map of distribution key to CloudFront distribution ID. |
 | distribution_arns | A map of distribution key to CloudFront distribution ARN. |
 | distribution_domain_names | A map of distribution key to CloudFront distribution domain name. |
@@ -679,8 +680,8 @@ Access logging is enabled by default. The default destination is CloudWatch Logs
 | distribution_arn | The distribution ARN when exactly one distribution is created (null otherwise). |
 | distribution_domain_name | The distribution domain name when exactly one distribution is created (null otherwise). |
 | distribution_hosted_zone_id | The Route 53 hosted zone ID when exactly one distribution is created (null otherwise). |
-| redirect_function_arn | The managed viewer-request function ARN (null when redirects and Accept cache-key normalization are disabled). |
-| redirect_function_name | The managed viewer-request function name (null when redirects and Accept cache-key normalization are disabled). |
+| redirect_function_arn | The managed viewer-request function ARN (null when redirects are disabled). |
+| redirect_function_name | The managed viewer-request function name (null when redirects are disabled). |
 | managed_certificate_arns | A map of distribution key to the ARN of the Ravion-issued certificate. Only distributions with `managed_domains` appear. |
 | managed_certificate_validation_records | A map of distribution key to the DNS validation records to add so Ravion can issue the certificate. Only distributions with `managed_domains` appear. |
 | managed_domain_records | A map of distribution key to the routing records to add at your DNS provider. Each managed domain gets a `CNAME` to the distribution's CloudFront domain name. |
