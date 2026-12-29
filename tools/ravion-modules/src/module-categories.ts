@@ -82,9 +82,9 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
   {
     givenId: "machine-image",
     name: "Machine image",
-    description: "For AMIs baked from a parent image, and sandbox images built from packages or a Dockerfile.",
+    description: "For AMIs and Compute Engine images baked from a parent image, and sandbox images built from packages or a Dockerfile.",
     sortOrder: 95,
-    definitionTypes: ["rvn-aws-ami", "rvn-machine-image"],
+    definitionTypes: ["rvn-aws-ami", "rvn-gcp-image", "rvn-machine-image"],
   },
   {
     givenId: "network",
