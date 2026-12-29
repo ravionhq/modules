@@ -63,6 +63,7 @@ This repository contains reusable infrastructure modules designed for enterprise
 | `stack/`      | `terraform`       | Ravion Terraform/OpenTofu stack workflows with git triggers and managed state (includes `rvn-stack` module definition) | v1.2.3  |
 | `storage/`    | `ebs`             | AWS EBS volumes                                                        | Planned |
 | `storage/`    | `efs`             | AWS EFS file systems with mount targets, client/mount-target security groups, and optional access point | v1.0.0  |
+| `storage/`    | `gcs_bucket`      | Google Cloud Storage buckets, private by default, with versioning, soft delete, lifecycle rules, Autoclass, retention policies with an optional lock, CORS, customer-managed encryption, access logs, and additive IAM grants (includes `rvn-gcp-bucket` module definition) | Unreleased |
 | `storage/`    | `s3`              | AWS S3 buckets with encryption, SSE-C blocking, lifecycle rules, CORS, and bucket policies | v1.0.0  |
 
 ## Published Module Definitions
