@@ -63,7 +63,7 @@ export const MODULE_CATEGORIES: readonly ModuleCategorySpec[] = [
     name: "Storage",
     description: "For uploads, backups, and shared files that need persistent object or file storage.",
     sortOrder: 80,
-    definitionTypes: ["rvn-efs", "rvn-s3"],
+    definitionTypes: ["rvn-efs", "rvn-gcp-bucket", "rvn-s3"],
   },
   {
     givenId: "container-registry",

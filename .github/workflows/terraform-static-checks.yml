@@ -157,6 +157,11 @@ jobs:
               tofu -chdir=compute/gce_image init -backend=false
               tofu -chdir=compute/gce_image test
 
+          - name: Cloud Storage bucket module
+            run: |
+              tofu -chdir=storage/gcs_bucket init -backend=false
+              tofu -chdir=storage/gcs_bucket test
+
           - name: EKS capacity reconciliation
             run: |
               python3 -m unittest discover -s compute/eks/tests -p 'test_*.py' -v

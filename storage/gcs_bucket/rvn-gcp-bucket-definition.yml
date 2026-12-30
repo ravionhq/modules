@@ -1,0 +1,725 @@
+global: false
+definition:
+  type: rvn-gcp-bucket
+  name: Cloud Storage bucket
+  description: Private Cloud Storage bucket with versioning, soft delete, lifecycle rules, Autoclass, retention policies, CORS, customer-managed encryption, access logs, and IAM grants.
+release:
+  version: 0.1.0
+  description: Initial Cloud Storage bucket with public access prevention, versioning and soft delete, lifecycle rules, Autoclass, retention policies, CORS, customer-managed encryption, access logs, and IAM grants.
+module:
+  outputs:
+    - id: name
+      type: string
+      label: Bucket name
+    - id: url
+      type: string
+      label: Bucket URL
+      description: gs://<name>
+    - id: self_link
+      type: string
+      label: Self link
+    - id: location
+      type: string
+      label: Location
+    - id: project_id
+      type: string
+      label: Project ID
+  inputs:
+    - $include: ../../partials/inputs/gcp-account.yml
+    - $merge:
+        - ../../partials/inputs/gcp-region.yml
+      description: Where the Terraform runner operates, and where the bucket stores data when the location type is Region.
+    - id: section_bucket
+      label: Bucket
+      type: section
+    - default: <<project.given_id>>-<<environment.given_id>>-<<module.given_id>>
+      description: Unique across all of Google Cloud and visible to anyone, so keep private details out of it. A name with dots must be a domain you have verified.
+      id: name
+      immutable: true
+      label: Bucket name
+      patterns:
+        - message: Lowercase letters, numbers, hyphens, underscores, and dots. Start and end with a letter or number.
+          pattern: ^[a-z0-9][a-z0-9._-]*[a-z0-9]$
+        - message: 3-63 characters, or up to 222 with dots where each dot-separated part is 1-63 characters.
+          pattern: ^(([a-z0-9_-]{1,63}\.)+[a-z0-9_-]{1,63}|[a-z0-9_-]{3,63})$
+        - message: 222 characters or fewer.
+          pattern: ^.{3,222}$
+      required: true
+      type: string
+    - default: region
+      id: location_type
+      immutable: true
+      label: Location type
+      required: true
+      type: string
+      values:
+        - label: Region
+          description: One region, redundant across its zones. Lowest storage cost.
+          value: region
+        - label: Dual-region
+          description: Two regions, so data stays available if one region is down.
+          value: dual-region
+        - label: Multi-region
+          description: Two or more regions in a large area, for serving content widely.
+          value: multi-region
+    - default: US
+      id: multi_region_location
+      immutable: true
+      label: Multi-region
+      required: true
+      show_when:
+        location_type: multi-region
+      type: string
+      values:
+        - label: United States (US)
+          value: US
+        - label: European Union (EU)
+          value: EU
+        - label: Asia (ASIA)
+          value: ASIA
+    - default: NAM4
+      id: dual_region_location
+      immutable: true
+      label: Dual-region
+      required: true
+      show_when:
+        location_type: dual-region
+      type: string
+      values:
+        - group_label: Predefined pairs
+          label: Iowa and South Carolina (NAM4)
+          value: NAM4
+        - group_label: Predefined pairs
+          label: Finland and Netherlands (EUR4)
+          value: EUR4
+        - group_label: Predefined pairs
+          label: Belgium and London (EUR5)
+          value: EUR5
+        - group_label: Predefined pairs
+          label: London and Frankfurt (EUR7)
+          value: EUR7
+        - group_label: Predefined pairs
+          label: Frankfurt and Zurich (EUR8)
+          value: EUR8
+        - group_label: Predefined pairs
+          label: Tokyo and Osaka (ASIA1)
+          value: ASIA1
+        - group_label: Choose two regions
+          label: United States (US)
+          value: US
+        - group_label: Choose two regions
+          label: European Union (EU)
+          value: EU
+        - group_label: Choose two regions
+          label: Asia (ASIA)
+          value: ASIA
+        - group_label: Choose two regions
+          label: Australia (AU)
+          value: AU
+        - group_label: Choose two regions
+          label: Canada (CA)
+          value: CA
+        - group_label: Choose two regions
+          label: Germany (DE)
+          value: DE
+        - group_label: Choose two regions
+          label: India (IN)
+          value: IN
+        - group_label: Choose two regions
+          label: Italy (IT)
+          value: IT
+    - description: Two regions in the chosen area. Google refuses pairs it does not offer.
+      id: dual_region_data_locations
+      immutable: true
+      label: Dual-region regions
+      max_length: 2
+      required: true
+      show_when:
+        dual_region_location:
+          - US
+          - EU
+          - ASIA
+          - AU
+          - CA
+          - DE
+          - IN
+          - IT
+      type: string_array
+      values: $values:gcp/regions
+    - default: false
+      description: Moves each object to a colder storage class when it goes unread, and back to Standard when it is read. Cannot be combined with lifecycle rules that change or match storage classes.
+      id: autoclass_enabled
+      label: Autoclass
+      type: boolean
+    - default: STANDARD
+      description: Class of new objects. Colder classes cost less to store but charge to read and have a minimum storage duration.
+      id: storage_class
+      label: Default storage class
+      required: true
+      show_when:
+        autoclass_enabled: false
+      type: string
+      values:
+        - label: Standard
+          description: Frequently read data. No minimum duration.
+          value: STANDARD
+        - label: Nearline
+          description: Read about once a month. 30-day minimum.
+          value: NEARLINE
+        - label: Coldline
+          description: Read about once a quarter. 90-day minimum.
+          value: COLDLINE
+        - label: Archive
+          description: Read less than once a year. 365-day minimum.
+          value: ARCHIVE
+    - default: NEARLINE
+      id: autoclass_terminal_storage_class
+      label: Coldest Autoclass class
+      required: true
+      show_when:
+        autoclass_enabled: true
+      type: string
+      values:
+        - label: Nearline
+          description: Unread objects stop at Nearline after 30 days.
+          value: NEARLINE
+        - label: Archive
+          description: Unread objects go on to Coldline at 90 days and Archive at 365 days.
+          value: ARCHIVE
+    - collapsible: true
+      default: false
+      description: Bills requests and data transfer to the project that makes them. Every request must then name a project to bill.
+      id: requester_pays_enabled
+      label: Requester pays
+      type: boolean
+    - collapsible: true
+      default: false
+      description: Delete every object when the bucket is destroyed. Off, destroying a bucket that holds objects fails.
+      id: force_destroy_enabled
+      label: Force destroy
+      type: boolean
+    - id: section_access
+      label: Access
+      type: section
+    - default: enforced
+      id: public_access_prevention
+      label: Public access prevention
+      required: true
+      type: string
+      values:
+        - label: Enforced
+          description: Refuse every grant to allUsers and allAuthenticatedUsers.
+          value: enforced
+        - label: Inherited
+          description: Allow public grants unless an organization policy enforces prevention.
+          value: inherited
+    - default: {}
+      description: Roles granted on this bucket. Each grant is added beside grants made elsewhere, which stay. Uniform bucket-level access is always on, so IAM is the only access control.
+      id: iam_members
+      item_inputs:
+        - id: role
+          label: Role
+          patterns:
+            - message: A predefined role (roles/...) or a custom role (projects/<project>/roles/... or organizations/<id>/roles/...).
+              pattern: ^(roles/[A-Za-z0-9_.]+|projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/roles/[A-Za-z0-9_.]+|organizations/[0-9]+/roles/[A-Za-z0-9_.]+)$
+          placeholder: roles/storage.objectViewer
+          required: true
+          type: string
+        - description: allUsers and allAuthenticatedUsers need public access prevention set to Inherited.
+          id: member
+          label: Member
+          patterns:
+            - message: An IAM principal such as serviceAccount:name@project.iam.gserviceaccount.com, group:team@example.com, or allUsers.
+              pattern: ^((user|serviceAccount|group|domain|principal|principalSet|projectOwner|projectEditor|projectViewer):.+|allUsers|allAuthenticatedUsers)$
+          placeholder: serviceAccount:app@my-project.iam.gserviceaccount.com
+          required: true
+          type: string
+      item_label: Grant
+      item_title:
+        fallback: Grant
+        template: "{key}"
+      key:
+        label: Grant name
+        patterns:
+          - message: 1-64 lowercase letters, numbers, hyphens, or underscores. Start and end with a letter or number.
+            pattern: ^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$
+        placeholder: app-writer
+      label: IAM grants
+      required: false
+      type: object_map
+    - id: section_data_protection
+      label: Data protection
+      type: section
+    - default: true
+      description: Keeps replaced and deleted objects as noncurrent versions, billed like live objects. Add a lifecycle rule to delete old versions.
+      id: versioning_enabled
+      label: Object versioning
+      type: boolean
+    - default: 7
+      description: Days a deleted object can be restored, from 7 to 90. 0 turns soft delete off. Soft-deleted objects are billed as stored.
+      id: soft_delete_retention_days
+      label: Soft delete retention (days)
+      max: 90
+      min: 0
+      required: true
+      type: number
+    - default: false
+      description: Objects cannot be deleted or replaced until they are older than the retention period.
+      id: retention_policy_enabled
+      label: Retention policy
+      type: boolean
+    - id: retention_period_days
+      label: Retention period (days)
+      max: 36500
+      min: 1
+      required: true
+      show_when:
+        retention_policy_enabled: true
+      type: number
+    - default: false
+      description: Permanent. A locked policy can never be removed or shortened, the bucket cannot be deleted until every object has met it, and Google blocks deleting the project. Turning this off later does not unlock it.
+      id: retention_policy_lock_enabled
+      label: Lock retention policy
+      show_when:
+        retention_policy_enabled: true
+      type: boolean
+    - id: section_lifecycle
+      label: Lifecycle rules
+      type: section
+    - default: []
+      description: An object must match every condition a rule sets.
+      id: lifecycle_rules
+      item_inputs:
+        - default: Delete
+          id: action
+          label: Action
+          required: true
+          type: string
+          values:
+            - label: Delete
+              description: Delete matching objects. In a versioned bucket, a live object becomes noncurrent.
+              value: Delete
+            - label: Change storage class
+              description: Not available with Autoclass.
+              value: SetStorageClass
+            - label: Abort incomplete multipart uploads
+              description: Uses only age, prefixes, and suffixes.
+              value: AbortIncompleteMultipartUpload
+        - id: storage_class
+          label: New storage class
+          required: true
+          show_when:
+            action: SetStorageClass
+          type: string
+          values:
+            - label: Nearline
+              value: NEARLINE
+            - label: Coldline
+              value: COLDLINE
+            - label: Archive
+              value: ARCHIVE
+        - description: Days since the object was created. 0 matches from the first midnight UTC after creation.
+          id: age
+          label: Age (days)
+          min: 0
+          type: number
+        - add_button_label: Add prefix
+          default: []
+          id: matches_prefix
+          label: Name prefixes
+          placeholder: tmp/
+          type: string_array
+        - add_button_label: Add suffix
+          collapsible: true
+          default: []
+          id: matches_suffix
+          label: Name suffixes
+          placeholder: .log
+          type: string_array
+        - collapsible: true
+          id: with_state
+          label: Object state
+          show_when:
+            action:
+              - Delete
+              - SetStorageClass
+          type: string
+          values:
+            - label: Live
+              value: LIVE
+            - label: Noncurrent
+              description: Versions replaced or deleted in a versioned bucket.
+              value: ARCHIVED
+            - label: Any
+              value: ANY
+        - collapsible: true
+          description: Days since a version became noncurrent.
+          id: days_since_noncurrent_time
+          label: Days noncurrent
+          min: 0
+          show_when:
+            action:
+              - Delete
+              - SetStorageClass
+          type: number
+        - collapsible: true
+          description: Matches versions with at least this many newer versions, the live one included.
+          id: num_newer_versions
+          label: Newer versions
+          min: 1
+          show_when:
+            action:
+              - Delete
+              - SetStorageClass
+          type: number
+        - collapsible: true
+          description: Days since the object's Custom-Time metadata. Objects without it never match.
+          id: days_since_custom_time
+          label: Days since custom time
+          min: 0
+          show_when:
+            action:
+              - Delete
+              - SetStorageClass
+          type: number
+        - add_button_label: Add storage class
+          collapsible: true
+          default: []
+          description: Not available with Autoclass.
+          id: matches_storage_class
+          label: Current storage classes
+          show_when:
+            action:
+              - Delete
+              - SetStorageClass
+          type: string_array
+          values:
+            - label: Standard
+              value: STANDARD
+            - label: Nearline
+              value: NEARLINE
+            - label: Coldline
+              value: COLDLINE
+            - label: Archive
+              value: ARCHIVE
+      item_label: Lifecycle rule
+      item_title:
+        fallback: Lifecycle rule
+        template: "{action}"
+      label: Lifecycle rules
+      required: false
+      type: object_array
+    - id: section_cors
+      label: CORS
+      type: section
+    - default: []
+      description: For browsers that read or write objects from another origin.
+      id: cors_rules
+      item_inputs:
+        - add_button_label: Add origin
+          id: origins
+          label: Origins
+          placeholder: https://app.example.com
+          required: true
+          type: string_array
+        - add_button_label: Add method
+          id: methods
+          label: Methods
+          required: true
+          type: string_array
+          values:
+            - value: GET
+            - value: HEAD
+            - value: PUT
+            - value: POST
+            - value: DELETE
+            - value: PATCH
+            - value: OPTIONS
+            - label: Any method
+              value: "*"
+        - add_button_label: Add header
+          collapsible: true
+          default: []
+          description: Response headers browsers may expose to scripts.
+          id: response_headers
+          label: Response headers
+          placeholder: Content-Type
+          type: string_array
+        - collapsible: true
+          description: How long browsers cache a preflight answer.
+          id: max_age_seconds
+          label: Max age (seconds)
+          min: 0
+          type: number
+      item_label: CORS rule
+      item_title:
+        fallback: CORS rule
+        template: "{origins}"
+      label: CORS rules
+      required: false
+      type: object_array
+    - id: section_encryption
+      label: Encryption
+      type: section
+    - description: Leave blank for Google-managed encryption. The key must be in the bucket's location (europe for EU), and the project's Cloud Storage service agent must already have the Cloud KMS CryptoKey Encrypter/Decrypter role on it.
+      id: kms_key_name
+      label: Cloud KMS key
+      patterns:
+        - message: projects/<project>/locations/<location>/keyRings/<ring>/cryptoKeys/<key>, without a key version.
+          pattern: ^projects/[^/]+/locations/[a-z0-9-]+/keyRings/[A-Za-z0-9_-]{1,63}/cryptoKeys/[A-Za-z0-9_-]{1,63}$
+      placeholder: projects/my-security-project/locations/us-central1/keyRings/storage/cryptoKeys/uploads
+      type: string
+    - id: section_access_logs
+      label: Access logs
+      type: section
+    - default: false
+      description: Writes hourly usage logs and daily storage logs as objects in another bucket. Cloud Audit Logs are usually the better record of who accessed data.
+      id: access_logs_enabled
+      label: Access logs
+      type: boolean
+    - description: Grant cloud-storage-analytics@google.com the Storage Object Creator role on it first.
+      id: access_log_bucket
+      label: Log bucket
+      patterns:
+        - message: A bucket name, without gs://.
+          pattern: ^[a-z0-9][a-z0-9._-]{1,220}[a-z0-9]$
+      placeholder: my-access-logs
+      required: true
+      show_when:
+        access_logs_enabled: true
+      type: string
+    - collapsible: true
+      description: Defaults to this bucket's name.
+      id: access_log_object_prefix
+      label: Log object prefix
+      show_when:
+        access_logs_enabled: true
+      type: string
+    - $include: ../../partials/inputs/misc-section.yml
+    - $include: ../../partials/inputs/labels.yml
+    - $include: ../../partials/inputs/terraform-settings-gcp.yml
+  stack:
+    $template: ../../partials/templates/opentofu-stack-gcp.yml
+    with:
+      base_path: storage/gcs_bucket
+      terraform_variables:
+        ...overrides: << module.input.advanced_terraform_variables >>
+        access_log_bucket: << module.input.access_log_bucket || nil >>
+        access_log_object_prefix: << module.input.access_log_object_prefix || nil >>
+        autoclass_enabled: << module.input.autoclass_enabled == true >>
+        autoclass_terminal_storage_class: '<< module.input.autoclass_terminal_storage_class || "NEARLINE" >>'
+        cors_rules: >-
+          << map(module.input.cors_rules ?? [], {"origins": (#.origins ?? []), "methods": (#.methods ?? []),
+          "response_headers": (#.response_headers ?? []), "max_age_seconds": #.max_age_seconds}) >>
+        dual_region_data_locations: << module.input.dual_region_data_locations || [] >>
+        force_destroy_enabled: << module.input.force_destroy_enabled == true >>
+        iam_members: << module.input.iam_members || {} >>
+        kms_key_name: << module.input.kms_key_name || nil >>
+        labels:
+          $include: ../../partials/stack/ravion-labels.yml
+        lifecycle_rules: >-
+          << map(module.input.lifecycle_rules ?? [], {"action": #.action, "storage_class": #.storage_class,
+          "age": #.age, "days_since_noncurrent_time": #.days_since_noncurrent_time,
+          "days_since_custom_time": #.days_since_custom_time, "num_newer_versions": #.num_newer_versions,
+          "with_state": #.with_state, "matches_prefix": (#.matches_prefix ?? []), "matches_suffix": (#.matches_suffix ?? []),
+          "matches_storage_class": (#.matches_storage_class ?? [])}) >>
+        location: << module.input.multi_region_location || module.input.dual_region_location || nil >>
+        location_type: '<< module.input.location_type || "region" >>'
+        name: << module.input.name >>
+        project_id: << module.input.project_id >>
+        public_access_prevention: '<< module.input.public_access_prevention || "enforced" >>'
+        region: << module.input.gcp_region >>
+        requester_pays_enabled: << module.input.requester_pays_enabled == true >>
+        retention_period_days: << module.input.retention_period_days >>
+        retention_policy_lock_enabled: << module.input.retention_policy_lock_enabled == true >>
+        soft_delete_retention_days: '<< module.input.soft_delete_retention_days != nil ? module.input.soft_delete_retention_days : 7 >>'
+        storage_class: '<< module.input.storage_class || "STANDARD" >>'
+        versioning_enabled: << module.input.versioning_enabled != false >>
+  ui:
+    links:
+      - name: Bucket in Google Cloud console
+        href: https://console.cloud.google.com/storage/browser/<< module.input.name >>?project=<< module.input.project_id >>
+  readme: |
+    Private Cloud Storage bucket with versioning, soft delete, lifecycle rules, Autoclass, retention policies, CORS, customer-managed encryption, access logs, and IAM grants.
+
+    ## Overview
+
+    Use this module to create a Google Cloud Storage bucket for application files, build and release artifacts, logs, backups, or static objects. It is the Google Cloud counterpart of the S3 Bucket module.
+
+    The bucket starts private and protected:
+
+    - **Uniform bucket-level access** is always on, so IAM is the only access control and there are no object ACLs to audit.
+    - **Public access prevention** is enforced, so nobody can grant `allUsers` or `allAuthenticatedUsers`.
+    - **Object versioning** keeps replaced and deleted objects as noncurrent versions.
+    - **Soft delete** keeps deleted objects restorable for 7 days.
+
+    The module also enables the Cloud Storage API in the project and leaves it enabled on destroy.
+
+    Terraform source: [ravionhq/modules/storage/gcs_bucket](https://github.com/ravionhq/modules/tree/$local.module_tag/storage/gcs_bucket)
+
+    ## Use cases
+
+    | Scenario | Benefit |
+    | --- | --- |
+    | Application storage | A private bucket that an application's service account reads and writes through an IAM grant. |
+    | Build and release files | Versioned artifacts, with a lifecycle rule that deletes old versions. |
+    | Logs and exports | Lifecycle rules that move logs to colder storage and delete them later, and an optional retention policy. |
+    | Static objects | CORS rules for browsers, and a public grant once public access prevention is set to Inherited. |
+    | Compliance archives | A retention policy that can be locked so objects cannot be deleted early by anyone. |
+
+    ## Location
+
+    | Location type | Where data is stored | Choose it for |
+    | --- | --- | --- |
+    | Region (default) | The selected region, across its zones | Lowest storage cost, and data next to the workloads that use it |
+    | Dual-region | Two regions: a predefined pair such as NAM4, or two regions you choose within one area | Staying available when one region is down |
+    | Multi-region | Two or more regions in the US, the EU, or Asia | Serving content to users across a large area |
+
+    Location type, the location, and the bucket name cannot change once the bucket exists. A dual-region of two regions you choose is billed at the rates of both regions, and Google refuses pairs it does not offer.
+
+    ## Storage classes and Autoclass
+
+    Default storage class sets the class of new objects. Nearline, Coldline, and Archive cost less to store than Standard, but charge for every read and for deleting an object before 30, 90, or 365 days.
+
+    Autoclass moves each object by how it is used instead: an object unread for 30 days moves to Nearline, and an object that is read moves back to Standard. With Archive as the coldest Autoclass class, unread objects go on to Coldline at 90 days and Archive at 365 days. Objects under 128 KiB stay in Standard.
+
+    Google refuses three combinations, and the module refuses them before apply:
+
+    - Autoclass with a default storage class other than Standard. The form hides Default storage class while Autoclass is on.
+    - Autoclass with a lifecycle rule that changes storage class.
+    - Autoclass with a lifecycle rule that matches current storage classes.
+
+    ## Access
+
+    Each IAM grant adds one member to one role on this bucket. Grants are additive: the module never removes grants that other modules or people made on the same bucket, and removing a grant here removes only that member from that role. Each role and member pair can be granted once, and members such as `user:Alice@example.com` and `user:alice@example.com` count as the same member.
+
+    Avoid renaming a grant. A rename removes and adds the same grant in one deploy, which can leave it missing until the next deploy.
+
+    | Role | Allows |
+    | --- | --- |
+    | `roles/storage.objectViewer` | Listing and reading objects |
+    | `roles/storage.objectCreator` | Creating objects, without reading, replacing, or deleting them |
+    | `roles/storage.objectUser` | Reading, writing, and deleting objects |
+    | `roles/storage.admin` | Everything, including the bucket's own settings and IAM |
+
+    To make objects public, set Public access prevention to Inherited and add a grant of `roles/storage.objectViewer` to `allUsers`. With Enforced, the module refuses grants to `allUsers` and `allAuthenticatedUsers`. Even with Inherited, the organization policies `storage.publicAccessPrevention` and domain restricted sharing (`iam.allowedPolicyMemberDomains`) can still refuse them.
+
+    ## Data protection
+
+    | Setting | Protects against | Cost |
+    | --- | --- | --- |
+    | Object versioning (on) | Overwrites and deletes: the old object stays as a noncurrent version | Noncurrent versions are billed like live objects until a lifecycle rule deletes them |
+    | Soft delete (7 days) | Deleting objects or noncurrent versions: they can be restored for the retention period | Soft-deleted objects are billed as stored for the period |
+    | Retention policy (off) | Anyone deleting or replacing an object before it reaches the retention period | Objects are kept at least that long |
+
+    Soft delete accepts 7 to 90 days; 0 turns it off. Versioning and a retention policy work together: a live object can still become noncurrent, and every version is kept until it meets the retention period.
+
+    ### Locking a retention policy
+
+    **Locking cannot be undone.** Once locked, the policy can never be removed or shortened, only lengthened. Google will not delete the bucket until every object in it has met the retention period, and it places a lien on the project that blocks deleting the project until an owner removes the lien.
+
+    While the lock is on, the module refuses to delete the bucket. Turning Lock retention policy off afterwards does not unlock anything; the next deploy fails instead of replacing the bucket. To retire a locked bucket, wait until every object has met the retention period, delete the objects and the bucket with `gcloud storage rm --recursive gs://<bucket>`, and then remove the module.
+
+    ## Lifecycle rules
+
+    A lifecycle rule takes one action on every object that matches all of the conditions it sets.
+
+    | Action | Conditions it can use |
+    | --- | --- |
+    | Delete | All of them |
+    | Change storage class | All of them. Moves objects to Nearline, Coldline, or Archive. |
+    | Abort incomplete multipart uploads | Age, name prefixes, and name suffixes only |
+
+    | Condition | Matches |
+    | --- | --- |
+    | Age (days) | Days since the object was created. 0 matches from the first midnight UTC after creation. |
+    | Name prefixes, Name suffixes | Object names that start or end with any of the values |
+    | Object state | Live objects, noncurrent versions, or any |
+    | Days noncurrent | Days since a version became noncurrent |
+    | Newer versions | Versions with at least this many newer versions |
+    | Days since custom time | Days since the object's `Custom-Time` metadata; objects without it never match |
+    | Current storage classes | Objects stored in one of the classes |
+
+    In a versioned bucket, Delete turns a live object into a noncurrent version instead of removing it. Pair it with a rule that deletes noncurrent versions, for example Delete with Object state Noncurrent and Days noncurrent 30. A rule that aborts incomplete multipart uploads after 7 days keeps abandoned upload parts from being billed.
+
+    Changing an object's storage class is billed as one operation per object, and deleting a Nearline, Coldline, or Archive object early is billed for its minimum duration. Both can cost more than they save on many small objects.
+
+    ## CORS
+
+    CORS rules let browsers on other origins read or write objects, for example uploads from a web app. Each rule lists origins, methods, the response headers browsers may expose to scripts, and how long a browser caches a preflight answer. `*` means any origin or any method.
+
+    ## Encryption
+
+    Google encrypts every object by default. Set Cloud KMS key to encrypt new objects with a customer-managed key instead.
+
+    The key must be in the Cloud KMS location that matches the bucket's location: the region for a regional bucket, `us`, `europe`, or `asia` for a multi-region, the pair's code such as `nam4` for a predefined dual-region, and the area's code such as `us` for a dual-region of two regions you choose. Cloud KMS calls the EU `europe`, so an EU bucket, multi-region or dual-region, needs a key in `europe`.
+
+    The project's Cloud Storage service agent, `service-<project number>@gs-project-accounts.iam.gserviceaccount.com`, must hold `roles/cloudkms.cryptoKeyEncrypterDecrypter` on the key before the first deploy. The module requires this grant rather than making it:
+
+    - One service agent serves every bucket in the project. If each bucket module granted it, destroying one bucket would remove the grant that the project's other buckets on the same key still use.
+    - Keys usually live in a separate security project, whose IAM a bucket's Terraform runner should not control.
+    - Google checks the grant when it creates the bucket, so it must exist before the bucket does.
+
+    Grant it once per project and key. This command creates the service agent if the project has none yet:
+
+    ```
+    gcloud storage service-agent --project=<project> --authorize-cmek=<key>
+    ```
+
+    ## Access logs
+
+    Access logs write hourly usage logs and daily storage logs as CSV objects into another bucket. Cloud Audit Logs are usually the better record of who accessed data. To use access logs, grant `group:cloud-storage-analytics@google.com` the role `roles/storage.objectCreator` on the log bucket first; when the log bucket is another instance of this module, add that IAM grant there.
+
+    ## Requester pays and force destroy
+
+    Requester pays bills requests and data transfer to the project that makes them, while this project still pays for storage. Every request must then name a project to bill, where the requester needs the Service Usage Consumer role. Requests without one fail, anonymous reads of a public bucket included, unless the requester can manage billing for this project.
+
+    Force destroy deletes every object when the bucket is destroyed. It is off, so destroying a bucket that still holds objects fails and nothing is lost by accident.
+
+    A destroy removes the IAM grants before it deletes the bucket. When the bucket delete is then refused, because objects remain without Force destroy or the retention policy is locked, the bucket and its data stay but the module's grants are gone. A new deploy restores them.
+
+    ## Configuration
+
+    | Setting | Required | Default | Notes |
+    | --- | --- | --- | --- |
+    | GCP account and Project ID | Yes | None | Project the bucket is created in |
+    | Region | Yes | None | Runner region, and the bucket's region for location type Region |
+    | Bucket name | Yes | Project, environment, and module given IDs | Globally unique and public. Cannot change. |
+    | Location type | Yes | Region | Cannot change |
+    | Multi-region, Dual-region, Dual-region regions | When the location type needs them | US, NAM4 | Cannot change |
+    | Autoclass | No | Off | |
+    | Default storage class | Yes, without Autoclass | Standard | |
+    | Coldest Autoclass class | Yes, with Autoclass | Nearline | |
+    | Requester pays | No | Off | |
+    | Force destroy | No | Off | |
+    | Public access prevention | Yes | Enforced | |
+    | IAM grants | No | None | Name, role, and member for each |
+    | Object versioning | No | On | |
+    | Soft delete retention (days) | Yes | 7 | 0, or 7 to 90 |
+    | Retention policy | No | Off | |
+    | Retention period (days) | With a retention policy | None | 1 to 36500 |
+    | Lock retention policy | No | Off | Permanent once applied |
+    | Lifecycle rules | No | None | |
+    | CORS rules | No | None | |
+    | Cloud KMS key | No | Google-managed encryption | |
+    | Access logs, Log bucket, Log object prefix | No | Off | The prefix defaults to the bucket name |
+    | Labels | No | Standard Ravion labels | |
+
+    ## Design decisions
+
+    - **Uniform bucket-level access is not an option.** IAM alone decides access, so a bucket's grants are all in one place.
+    - **Private by default.** Public access needs two deliberate changes: Inherited public access prevention and a public grant.
+    - **Additive grants.** The module manages only its own grants, so it can share a bucket with grants made elsewhere. It also keeps the grants every new bucket gives the project's owners and editors, which a Terraform runner with the Editor role needs to manage the bucket.
+    - **Soft delete is always set explicitly,** so the bucket keeps the value in the form instead of whatever the project's default was.
+    - **The module does not grant the service agent access to a Cloud KMS key.** See Encryption.
+
+    ## Learn more
+
+    - [Bucket naming rules](https://cloud.google.com/storage/docs/buckets#naming)
+    - [Bucket locations](https://cloud.google.com/storage/docs/locations)
+    - [Storage classes](https://cloud.google.com/storage/docs/storage-classes) and [Autoclass](https://cloud.google.com/storage/docs/autoclass)
+    - [Public access prevention](https://cloud.google.com/storage/docs/public-access-prevention)
+    - [Object Lifecycle Management](https://cloud.google.com/storage/docs/lifecycle)
+    - [Soft delete](https://cloud.google.com/storage/docs/soft-delete) and [Bucket Lock](https://cloud.google.com/storage/docs/bucket-lock)
+    - [Customer-managed encryption keys](https://cloud.google.com/storage/docs/encryption/customer-managed-keys)
+    - [Usage and storage logs](https://cloud.google.com/storage/docs/access-logs)
