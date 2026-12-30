@@ -71,11 +71,11 @@ run "keda_installs_the_pinned_chart_and_on_demand_components" {
   variables {
     keda_enabled       = true
     keda_namespace     = "keda-test"
-    keda_chart_version = "2.20.2"
+    keda_chart_version = "2.21.2"
   }
 
   assert {
-    condition     = helm_release.keda[0].name == "keda" && helm_release.keda[0].namespace == "keda-test" && helm_release.keda[0].repository == "https://kedacore.github.io/charts" && helm_release.keda[0].chart == "keda" && helm_release.keda[0].version == "2.20.2"
+    condition     = helm_release.keda[0].name == "keda" && helm_release.keda[0].namespace == "keda-test" && helm_release.keda[0].repository == "https://kedacore.github.io/charts" && helm_release.keda[0].chart == "keda" && helm_release.keda[0].version == "2.21.2"
     error_message = "KEDA must use the requested namespace and pinned official chart."
   }
   assert {
@@ -87,7 +87,7 @@ run "keda_installs_the_pinned_chart_and_on_demand_components" {
     error_message = "KEDA controller components must stay on On-Demand managed-group or Karpenter capacity."
   }
   assert {
-    condition     = output.keda_enabled && output.keda_namespace == "keda-test" && output.keda_chart_version == "2.20.2"
+    condition     = output.keda_enabled && output.keda_namespace == "keda-test" && output.keda_chart_version == "2.21.2"
     error_message = "Enabled KEDA outputs must report the installed release."
   }
 }

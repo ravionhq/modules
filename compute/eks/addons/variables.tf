@@ -82,12 +82,12 @@ variable "aws_load_balancer_controller_enabled" {
 variable "aws_load_balancer_controller_chart_version" {
   type        = string
   description = "Version of the aws-load-balancer-controller Helm chart to install. CRDs are upgraded from the same version and retained on uninstall; the controller's TargetGroupBinding requeue setting needs 3.2.0 or newer."
-  default     = "3.5.0"
+  default     = "3.8.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+", var.aws_load_balancer_controller_chart_version))
-    error_message = "The aws_load_balancer_controller_chart_version must be a semantic version like '3.5.0' (no leading 'v')."
+    error_message = "The aws_load_balancer_controller_chart_version must be a semantic version like '3.8.0' (no leading 'v')."
   }
 }
 
@@ -190,12 +190,12 @@ variable "eso_enabled" {
 variable "eso_chart_version" {
   type        = string
   description = "Version of the external-secrets Helm chart to install."
-  default     = "2.11.0"
+  default     = "2.15.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+", var.eso_chart_version))
-    error_message = "The eso_chart_version must be a semantic version like '2.11.0' (no leading 'v')."
+    error_message = "The eso_chart_version must be a semantic version like '2.15.0' (no leading 'v')."
   }
 }
 
@@ -317,12 +317,12 @@ variable "karpenter_node_role_additional_managed_policy_arns" {
 variable "karpenter_chart_version" {
   type        = string
   description = "Version of the Karpenter Helm chart (and karpenter-crd chart) to install."
-  default     = "1.14.1"
+  default     = "1.16.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+", var.karpenter_chart_version))
-    error_message = "The karpenter_chart_version must be a semantic version like '1.14.1' (no leading 'v')."
+    error_message = "The karpenter_chart_version must be a semantic version like '1.16.0' (no leading 'v')."
   }
 }
 
@@ -376,7 +376,7 @@ variable "keda_namespace" {
 variable "keda_chart_version" {
   type        = string
   description = "Pinned KEDA Helm chart version. Verify Kubernetes compatibility before upgrading or enabling."
-  default     = "2.20.2"
+  default     = "2.21.2"
   nullable    = false
 
   validation {
@@ -413,13 +413,13 @@ variable "cert_manager_namespace" {
 
 variable "cert_manager_chart_version" {
   type        = string
-  description = "Pinned cert-manager Helm chart version, such as v1.21.2. Verify Kubernetes compatibility before upgrading or enabling."
-  default     = "v1.21.2"
+  description = "Pinned cert-manager Helm chart version, such as v1.22.0. Verify Kubernetes compatibility before upgrading or enabling."
+  default     = "v1.22.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^v?[0-9]+\\.[0-9]+\\.[0-9]+$", var.cert_manager_chart_version))
-    error_message = "The cert_manager_chart_version must be a pinned major.minor.patch version, such as v1.21.2."
+    error_message = "The cert_manager_chart_version must be a pinned major.minor.patch version, such as v1.22.0."
   }
 }
 

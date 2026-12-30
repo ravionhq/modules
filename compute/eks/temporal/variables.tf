@@ -65,19 +65,19 @@ variable "namespace_creation_enabled" {
 variable "chart_version" {
   type        = string
   description = "Version of the temporalio/helm-charts `temporal` chart. Chart 1.8.0 or newer is required for the TLS settings this module writes."
-  default     = "1.8.0"
+  default     = "1.10.0"
   nullable    = false
 
   validation {
     condition     = can(regex("^[0-9]+\\.[0-9]+\\.[0-9]+$", var.chart_version))
-    error_message = "The chart_version must be a semantic version such as 1.8.0."
+    error_message = "The chart_version must be a semantic version such as 1.10.0."
   }
 }
 
 variable "server_image" {
   type        = string
   description = "Temporal server image, as repository:tag. The admin tools image (schema and namespace jobs) uses admin_tools_image."
-  default     = "temporalio/server:1.32.2"
+  default     = "temporalio/server:1.33.0"
   nullable    = false
 
   validation {
@@ -89,7 +89,7 @@ variable "server_image" {
 variable "admin_tools_image" {
   type        = string
   description = "Temporal admin tools image, as repository:tag. Keep it on the same Temporal version as server_image: it runs the schema migrations."
-  default     = "temporalio/admin-tools:1.32.2"
+  default     = "temporalio/admin-tools:1.33.0"
   nullable    = false
 
   validation {

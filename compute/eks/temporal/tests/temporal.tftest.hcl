@@ -41,7 +41,7 @@ run "defaults_install_both_releases_against_the_database" {
   command = plan
 
   assert {
-    condition     = helm_release.temporal.repository == "https://go.temporal.io/helm-charts" && helm_release.temporal.chart == "temporal" && helm_release.temporal.version == "1.8.0"
+    condition     = helm_release.temporal.repository == "https://go.temporal.io/helm-charts" && helm_release.temporal.chart == "temporal" && helm_release.temporal.version == "1.10.0"
     error_message = "Temporal must install the pinned upstream chart."
   }
   assert {

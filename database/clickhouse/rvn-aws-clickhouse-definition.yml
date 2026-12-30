@@ -4,8 +4,8 @@ definition:
   name: ClickHouse
   description: Self-hosted, replicated ClickHouse on an EKS cluster, with ClickHouse Keeper, scheduled S3 backups and an S3 cold tier, all in your own AWS account.
 release:
-  version: 0.1.1
-  description: Create the database on every replica, including one that missed it when the cluster was first created, so queries no longer fail on that replica.
+  version: 0.1.2
+  description: Update default ClickHouse server and Keeper LTS images to 26.8.76.5.
 module:
   inputs:
     - id: cluster
@@ -137,7 +137,7 @@ module:
       type: string
       description: Pin an LTS release. Keep Keeper on the same release.
       collapsible: true
-      default: clickhouse/clickhouse-server:26.8.36.3
+      default: clickhouse/clickhouse-server:26.8.76.5
     - id: storage_class_name
       label: StorageClass
       type: string
@@ -203,7 +203,7 @@ module:
       label: Keeper image
       type: string
       collapsible: true
-      default: clickhouse/clickhouse-keeper:26.8.36.3
+      default: clickhouse/clickhouse-keeper:26.8.76.5
 
     - id: section_users
       label: Database and users
