@@ -2,17 +2,21 @@
 # Target Groups
 ################################################################################
 
-# Instance targets keep the client's address, so the router sees who asked.
-# Both groups are healthy when the router's health endpoint answers.
+# IP targets are required for ECS Fargate (awsvpc). Disabling client IP
+# preservation lets the router security group allow only the load balancer's
+# security group, while PROXY protocol v2 still passes the real client address
+# to the router for X-Forwarded-For. Both groups health check HTTP /healthz on
+# port 8082 (without PROXY protocol).
 
 resource "aws_lb_target_group" "traffic" {
-  name        = "${local.target_group_name_prefix}-https"
+  name        = "${local.target_group_name_prefix}-https-ip"
   port        = local.router_ports.traffic
   protocol    = "TCP"
   vpc_id      = var.vpc_id
-  target_type = "instance"
+  target_type = "ip"
 
-  preserve_client_ip   = true
+  preserve_client_ip   = false
+  proxy_protocol_v2    = true
   deregistration_delay = 30
 
   health_check {
@@ -37,13 +41,14 @@ resource "aws_lb_target_group" "traffic" {
 }
 
 resource "aws_lb_target_group" "redirect" {
-  name        = "${local.target_group_name_prefix}-http"
+  name        = "${local.target_group_name_prefix}-http-ip"
   port        = local.router_ports.redirect
   protocol    = "TCP"
   vpc_id      = var.vpc_id
-  target_type = "instance"
+  target_type = "ip"
 
-  preserve_client_ip   = true
+  preserve_client_ip   = false
+  proxy_protocol_v2    = true
   deregistration_delay = 30
 
   health_check {
